@@ -1,0 +1,77 @@
+# 密钥
+examples/.env
+.env
+*.env
+!examples/.env.example
+
+# 我的设定与个人数据
+backend/persona.md
+favorites.json
+settings.json
+relay.db
+relay.db-journal
+backend/uploads/
+guest_uploads/
+data/
+
+# 书与记忆
+books/
+worldbook/
+reads.json
+notes.json
+coread_profiles.json
+*.log
+
+# 记忆库（整份，别进仓库）
+memory/
+Deep_Anchor_Memory/
+
+# 一次性脚本
+patch_*.py
+probe_*.py
+check_*.py
+peek_*.py
+dump_*.py
+fix_*.py
+get_*.py
+copy_*.py
+test_*.py
+weread_probe*.py
+coread_peek.py
+coread_say.py
+fetch_*.py
+make_epub_cover.py
+pdf2book.py
+pdf2epub.py
+read_whole_book.py
+ingest_book.py
+txt2epub.py
+docx2txt.py
+make_persona.py
+night.py
+install_night.py
+rename.py
+show_page.py
+backup_all.py
+add_*.py
+
+# 系统
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 她自己的东西、一次性脚本
+extracted/
+prompt_items.json
+extract_docx.py
+trim_docx.py
+build_prompts.py
+git_check.py
+tidy_memory.py
+check_mem.py

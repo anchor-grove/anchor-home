@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reading</title>
+<style>
+  :root{
+    --bg:#F4F2EF; --paper:#FFFFFF; --ink:#2B2724; --soft:#8A827A; --faint:#B9B2AA;
+    --line:rgba(43,39,36,.10); --field:rgba(255,255,255,.66); --me:#2C4056;
+    --sel:rgba(44,64,86,.13);
+    --serif:"Noto Serif SC","Songti SC","STSong",serif;
+    --latin:"Cormorant Garamond",Georgia,serif;
+  }
+  html[data-night="1"]{
+    --bg:#0A0A0B; --paper:#141517; --ink:#EDEFF1; --soft:#8E969E; --faint:#5E646B;
+    --line:rgba(255,255,255,.08); --field:rgba(255,255,255,.045); --me:#7FA8C9;
+    --sel:rgba(127,168,201,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--serif);
+       font-size:15px;line-height:1.7;display:flex;flex-direction:column;overflow:hidden;
+       -webkit-font-smoothing:antialiased}
+
+  header{display:flex;align-items:baseline;gap:16px;padding:18px 26px 13px;
+         border-bottom:1px solid var(--line)}
+  .title{font-family:var(--latin);font-size:17px;letter-spacing:.14em;text-transform:uppercase;
+         color:var(--ink)}
+  .pos{margin-left:auto;font-family:var(--latin);font-size:12.5px;letter-spacing:.16em;color:var(--soft)}
+
+  .body{flex:1;display:flex;min-height:0}
+  main{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;
+       padding:28px 20px 96px}
+
+  .stage{position:relative;line-height:0;touch-action:none}
+  canvas{background:var(--paper);box-shadow:0 22px 60px rgba(60,52,44,.14);
+         max-width:100%;height:auto;border-radius:2px}
+  html[data-night="1"] canvas{box-shadow:0 22px 60px rgba(0,0,0,.55)}
+  .sel{position:absolute;display:none;border:1px solid var(--me);background:var(--sel);
+       pointer-events:none;border-radius:2px}
+  .actions{position:absolute;display:none;gap:8px;z-index:6}
+  .actions{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:5px;
+           box-shadow:0 14px 32px rgba(60,52,44,.18);align-items:center}
+  .actions input{width:186px;border:0;outline:0;background:transparent;color:var(--ink);
+                 font-family:var(--serif);font-size:13px;padding:7px 9px}
+  .actions input::placeholder{color:var(--faint)}
+  .actions button{border:0;background:transparent;color:var(--ink);
+                  border-radius:9px;padding:7px 11px;font-family:var(--serif);font-size:13px;
+                  cursor:pointer}
+  .actions button:disabled{opacity:.4}
+
+  aside{width:400px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;
+        min-height:0}
+  aside h2{font-family:var(--latin);font-size:11px;letter-spacing:.26em;text-transform:uppercase;
+           color:var(--faint);font-weight:400;margin:20px 22px 10px}
+  .notes{flex:1;overflow:auto;padding:0 22px 60px}
+  .note{margin:0 0 18px;padding-left:13px;border-left:1px solid var(--line)}
+  .note .who{font-family:var(--latin);font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+             color:var(--faint);margin-bottom:4px}
+  .note .text{font-size:16px;line-height:1.85;white-space:pre-wrap}
+  .note.ai{border-left-color:var(--me)}
+  .note.ai .who{color:var(--me)}
+  .empty{font-size:13px;color:var(--faint);padding:4px 0}
+
+  .readbtn{margin:0 22px 12px;border:1px solid var(--line);background:transparent;color:var(--ink);
+           border-radius:999px;padding:8px 14px;font-family:var(--serif);font-size:13px;cursor:pointer}
+  .readbtn:disabled{opacity:.4}
+
+  .write{padding:12px 20px 16px;border-bottom:1px solid var(--line);flex:none}
+  .line{display:flex;gap:9px;align-items:flex-end}
+  textarea{flex:1;resize:none;height:52px;border:1px solid var(--line);border-radius:14px;
+           background:var(--field);color:var(--ink);font:inherit;font-size:15.5px;
+           padding:10px 13px;outline:none;line-height:1.65}
+  textarea::placeholder{color:var(--faint)}
+  .line button{flex:none;border:1px solid var(--line);background:transparent;color:var(--ink);
+               border-radius:14px;padding:11px 14px;font-family:var(--serif);font-size:13px;
+               cursor:pointer;white-space:nowrap}
+
+  footer{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;
+         padding:13px;background:linear-gradient(180deg,transparent,var(--bg) 48%);pointer-events:none}
+  footer button{pointer-events:auto;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+                border-radius:999px;padding:8px 20px;font-family:var(--serif);font-size:13.5px;
+                cursor:pointer}
+  footer button:disabled{opacity:.28}
+
+  .toggle{display:none}
+
+  @media (max-width: 820px){
+    header{padding:15px 18px 11px}
+    aside{width:100%;position:fixed;left:0;right:0;bottom:0;height:64vh;z-index:20;
+          background:var(--bg);border-left:0;border-top:1px solid var(--line);
+          display:none;box-shadow:0 -20px 44px rgba(60,52,44,.12)}
+    aside.open{display:flex}
+    .write{padding-bottom:26px}
+    footer{display:none}
+    .toggle{display:block;position:fixed;right:16px;bottom:18px;z-index:30;
+            border:1px solid var(--line);background:var(--bg);color:var(--ink);
+            border-radius:999px;padding:9px 17px;font-family:var(--serif);font-size:13px;
+            box-shadow:0 12px 26px rgba(60,52,44,.14);cursor:pointer}
+    main{padding-bottom:80px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="title" id="title">Reading</span>
+  <span class="pos" id="pos">— / —</span>
+</header>
+
+<div class="body">
+  <main>
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="sel" id="sel"></div>
+      <div class="actions" id="actions">
+        <input id="regionQ" placeholder="想问什么？">
+        <button id="askRegion">问</button>
+        <button id="cancelRegion">×</button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="side">
+    <h2>Margin</h2>
+    <div class="write">
+      <div class="line">
+        <textarea id="newNote" placeholder="写一句，回车发上去"></textarea>
+        <button id="save">写上去</button>
+      </div>
+    </div>
+    <button class="readbtn" id="readPage">读这页</button>
+    <div class="notes" id="notes"></div>
+  </aside>
+</div>
+
+<footer>
+  <button id="prev">上一页</button>
+  <button id="next">下一页</button>
+</footer>
+<button class="toggle" id="toggleMargin">页边</button>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var stage = document.getElementById('stage');
+var selEl = document.getElementById('sel');
+var actions = document.getElementById('actions');
+var posEl = document.getElementById('pos');
+var titleEl = document.getElementById('title');
+var notesEl = document.getElementById('notes');
+var noteInput = document.getElementById('newNote');
+var side = document.getElementById('side');
+
+var book = new URLSearchParams(location.search).get('book') || '';
+var doc = null, pageNo = 1, rendering = false, pending = null;
+var box = null;          // {x, y, w, h} 相对 canvas 的 CSS 像素
+var drag = null;
+
+var KEY = 'reading:' + book;
+try{
+  var saved = parseInt(localStorage.getItem(KEY) || '0', 10);
+  if(saved > 0){ pageNo = saved; }
+}catch(e){}
+
+titleEl.textContent = book || 'Reading';
+
+/* ---------- 位置 ---------- */
+function remember(){
+  try{ localStorage.setItem(KEY, String(pageNo)); }catch(e){}
+  try{
+    fetch('/api/here', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        book: book, page: pageNo,
+        total: doc ? doc.numPages : null,
+        at: new Date().toISOString()
+      })
+    });
+  }catch(e){}
+}
+
+/* ---------- 页边 ---------- */
+function escHtml(t){
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderText(t){
+  var out = escHtml(t);
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/^[-*]\s+/gm, '· ');
+  return out;
+}
+
+function renderNotes(list){
+  notesEl.innerHTML = '';
+  if(!list || list.length === 0){
+    var e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = '这一页还没有字。';
+    notesEl.appendChild(e);
+    return;
+  }
+  for(var i = 0; i < list.length; i++){
+    var n = list[i];
+    var boxEl = document.createElement('div');
+    boxEl.className = 'note' + (n.from === 'ai' ? ' ai' : '');
+    var who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = (n.from === 'ai' ? 'ANCHOR' : (n.from || '林'));
+    var txt = document.createElement('div');
+    txt.className = 'text';
+    txt.innerHTML = renderText(n.text);
+    boxEl.appendChild(who);
+    boxEl.appendChild(txt);
+    notesEl.appendChild(boxEl);
+  }
+  setTimeout(function(){ notesEl.scrollTop = notesEl.scrollHeight; }, 30);
+}
+
+function loadNotes(){
+  fetch('/api/notes?book=' + encodeURIComponent(book) + '&page=' + pageNo)
+    .then(function(r){ return r.json(); })
+    .then(function(d){ renderNotes(d.notes); })
+    .catch(function(){});
+}
+
+function waitForAnswer(){
+  var before = notesEl.querySelectorAll('.note.ai').length;
+  var tries = 0;
+  var t = setInterval(function(){
+    tries++;
+    fetch('/api/notes?book=' + encodeURIComponent(book) + '&page=' + pageNo)
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var list = d.notes || [];
+        var now = 0;
+        for(var i = 0; i < list.length; i++){ if(list[i].from === 'ai'){ now++; } }
+        if(now > before || tries > 20){
+          clearInterval(t);
+          renderNotes(list);
+        }
+      })
+      .catch(function(){});
+  }, 2000);
+}
+
+function saveNote(){
+  var t = noteInput.value.trim();
+  if(!t){ return; }
+  fetch('/api/note', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({book: book, page: String(pageNo), text: t, from: '林', at: new Date().toISOString()})
+  }).then(function(){
+    noteInput.value = '';
+    loadNotes();
+    waitForAnswer();
+  });
+}
+
+document.getElementById('save').onclick = saveNote;
+noteInput.addEventListener('keydown', function(e){
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); saveNote(); }
+});
+
+/* ---------- 读这一页 ---------- */
+document.getElementById('readPage').onclick = function(){
+  var b = this;
+  b.disabled = true;
+  b.textContent = '正在看…';
+  fetch('/api/read-page', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({book: book, page: String(pageNo), question: ''})
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      b.textContent = d.error ? '没读成' : '读这页';
+      if(!d.error){ loadNotes(); }
+    })
+    .catch(function(){ b.textContent = '没读成'; })
+    .then(function(){ setTimeout(function(){ b.disabled = false; }, 600); });
+};
+
+/* ---------- 框选 ---------- */
+function clearBox(){
+  box = null;
+  drag = null;
+  selEl.style.display = 'none';
+  actions.style.display = 'none';
+}
+
+function paintSel(x, y, w, h){
+  selEl.style.left = x + 'px';
+  selEl.style.top = y + 'px';
+  selEl.style.width = w + 'px';
+  selEl.style.height = h + 'px';
+  selEl.style.display = 'block';
+}
+
+function placeActions(x, y, w, h){
+  actions.style.display = 'flex';
+  var left = Math.min(Math.max(x, 0), cv.clientWidth - 170);
+  var top = y + h + 8;
+  if(top > cv.clientHeight - 40){ top = Math.max(y - 44, 0); }
+  actions.style.left = left + 'px';
+  actions.style.top = top + 'px';
+}
+
+stage.addEventListener('pointerdown', function(e){
+  if(e.button !== 0) return;
+  if(e.target && e.target.closest && e.target.closest('.actions')){ return; }
+  var r = cv.getBoundingClientRect();
+  drag = {x0: e.clientX - r.left, y0: e.clientY - r.top, moved: false};
+  stage.setPointerCapture(e.pointerId);
+  clearBox();
+  drag = {x0: e.clientX - r.left, y0: e.clientY - r.top, moved: false};
+});
+
+stage.addEventListener('pointermove', function(e){
+  if(!drag) return;
+  var r = cv.getBoundingClientRect();
+  var x = e.clientX - r.left;
+  var y = e.clientY - r.top;
+  var w = Math.abs(x - drag.x0);
+  var h = Math.abs(y - drag.y0);
+  if(w > 6 || h > 6){ drag.moved = true; }
+  if(drag.moved){
+    paintSel(Math.min(x, drag.x0), Math.min(y, drag.y0), w, h);
+  }
+});
+
+stage.addEventListener('pointerup', function(e){
+  if(!drag) return;
+  var r = cv.getBoundingClientRect();
+  var x = e.clientX - r.left;
+  var y = e.clientY - r.top;
+  var moved = drag.moved;
+  var x0 = drag.x0, y0 = drag.y0;
+
+  if(!moved){
+    drag = null;
+    var rel = x / Math.max(r.width, 1);
+    if(rel < 0.3){ go(pageNo - 1); }
+    else if(rel > 0.7){ go(pageNo + 1); }
+    return;
+  }
+
+  var bx = Math.min(x, x0);
+  var by = Math.min(y, y0);
+  var bw = Math.abs(x - x0);
+  var bh = Math.abs(y - y0);
+  drag = null;
+
+  if(bw < 24 || bh < 24){ clearBox(); return; }
+
+  box = {x: bx, y: by, w: bw, h: bh};
+  paintSel(bx, by, bw, bh);
+  placeActions(bx, by, bw, bh);
+});
+
+function cropBox(){
+  var scale = cv.width / cv.clientWidth;
+  var sx = box.x * scale;
+  var sy = box.y * scale;
+  var sw = box.w * scale;
+  var sh = box.h * scale;
+
+  var maxSide = 900;
+  var ratio = Math.min(1, maxSide / Math.max(sw, sh));
+  var out = document.createElement('canvas');
+  out.width = Math.round(sw * ratio);
+  out.height = Math.round(sh * ratio);
+  var octx = out.getContext('2d');
+  octx.drawImage(cv, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  return out.toDataURL('image/jpeg', 0.8);
+}
+
+document.getElementById('cancelRegion').onclick = clearBox;
+
+document.getElementById('askRegion').onclick = function(){
+  if(!box) return;
+  var q = (document.getElementById('regionQ').value || '').trim();
+  var btn = this;
+  btn.disabled = true;
+  btn.textContent = '看着呢…';
+
+  var bbox = {
+    x: +(box.x / cv.clientWidth).toFixed(3),
+    y: +(box.y / cv.clientHeight).toFixed(3),
+    w: +(box.w / cv.clientWidth).toFixed(3),
+    h: +(box.h / cv.clientHeight).toFixed(3)
+  };
+
+  fetch('/api/ask-region', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      book: book, page: String(pageNo),
+      bbox: bbox, image: cropBox(), question: q
+    })
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      btn.textContent = d.error ? '没看成' : '问这一块';
+      if(!d.error){ clearBox(); loadNotes(); }
+    })
+    .catch(function(){ btn.textContent = '没看成'; })
+    .then(function(){ setTimeout(function(){ btn.disabled = false; }, 600); });
+};
+
+/* ---------- 渲染 ---------- */
+async function draw(n){
+  if(!doc || rendering) { pending = n; return; }
+  rendering = true;
+  clearBox();
+
+  var page = await doc.getPage(n);
+  var base = page.getViewport({scale: 1});
+  var maxW = Math.min(window.innerWidth - 40, 900);
+  var vp = page.getViewport({scale: maxW / base.width});
+
+  var dpr = window.devicePixelRatio || 1;
+  cv.width = vp.width * dpr;
+  cv.height = vp.height * dpr;
+  cv.style.width = vp.width + 'px';
+  cv.style.height = vp.height + 'px';
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, vp.width, vp.height);
+  await page.render({canvasContext: ctx, viewport: vp}).promise;
+
+  rendering = false;
+  posEl.textContent = n + ' / ' + doc.numPages;
+  document.getElementById('prev').disabled = n <= 1;
+  document.getElementById('next').disabled = n >= doc.numPages;
+  remember();
+  loadNotes();
+
+  if(pending !== null && pending !== n){
+    var t = pending; pending = null; draw(t);
+  }
+}
+
+function go(n){
+  if(!doc) return;
+  var target = Math.max(1, Math.min(doc.numPages, n));
+  if(target === pageNo && !pending) return;
+  pageNo = target;
+  draw(pageNo);
+}
+
+document.getElementById('prev').onclick = function(){ go(pageNo - 1); };
+document.getElementById('next').onclick = function(){ go(pageNo + 1); };
+
+document.addEventListener('keydown', function(e){
+  if(e.target && e.target.tagName === 'TEXTAREA'){ return; }
+  if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ go(pageNo - 1); }
+  if(e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' '){ e.preventDefault(); go(pageNo + 1); }
+});
+
+document.getElementById('toggleMargin').onclick = function(){
+  side.classList.toggle('open');
+  if(side.classList.contains('open')){ loadNotes(); }
+};
+
+window.addEventListener('resize', function(){ if(doc){ draw(pageNo); } });
+
+(async function(){
+  if(!book){ titleEl.textContent = '没有指定书'; return; }
+  try{
+    doc = await pdfjsLib.getDocument('/pdf?book=' + encodeURIComponent(book)).promise;
+    pageNo = Math.max(1, Math.min(doc.numPages, pageNo));
+    draw(pageNo);
+  }catch(err){
+    titleEl.textContent = '打不开：' + err.message;
+  }
+})();
+</script>
+</body>
+</html>

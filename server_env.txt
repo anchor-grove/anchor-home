@@ -1,0 +1,13 @@
+cat > ~/anchor/examples/.env << 'EOF'
+RELAY_URL=http://127.0.0.1:3011
+RELAY_SECRET=Bq7xK2mN9pR4tV6wY8zA3cE5gH1jL0sU
+RELAY_CHAT_ID=me
+
+LLM_API_BASE=https://api.deepseek.com
+LLM_API_KEY=sk-375037624ddb4bbabe5c6b7c307b04d6
+LLM_MODEL=deepseek-flash
+LLM_TEMPERATURE=0.9
+HISTORY_N=100
+
+MEMORY_DIR=/home/ubuntu/anchor/memory
+EOF

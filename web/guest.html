@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chat</title>
+<style>
+  :root{
+    --font-en: "Cormorant Garamond", Georgia, serif;
+    --font-cn: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    --wall: url("chat-light.webp");
+
+    --bg: #F7FAFC;
+    --text: #253447;
+    --text-soft: #5E7080;
+    --text-faint: #8A99A8;
+    --hairline: rgba(120,142,165,.24);
+    --bubble-ai: #ECEEF3;
+    --bubble-me: #DFE5EE;
+    --accent: #2C4056;
+    --field: rgba(247,250,252,.92);
+    --field-line: rgba(151,169,181,.20);
+    --shadow: 0 18px 46px rgba(74, 93, 108, 0.10);
+    --scrim: linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0.12) 30%, rgba(255,255,255,0.04) 68%, rgba(255,255,255,0.22));
+  }
+
+  html[data-night="1"]{
+    --wall: none;
+    --bg: #0A0A0B;
+    --text: #EDEFF1;
+    --text-soft: #9AA3AC;
+    --text-faint: #5E646B;
+    --hairline: rgba(255,255,255,.10);
+    --bubble-ai: #1C1E21;
+    --bubble-me: #26282C;
+    --accent: #7FA8C9;
+    --field: rgba(23,25,28,.92);
+    --field-line: rgba(255,255,255,.08);
+    --shadow: 0 18px 46px rgba(0,0,0,.35);
+    --scrim: none;
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%; margin:0}
+  body{
+    position:fixed; inset:0;
+    background-color:var(--bg);
+    background-image:var(--scrim), var(--wall);
+    background-size:cover;
+    background-position:center;
+    color:var(--text);
+    font-family:var(--font-cn);
+    font-size:15.5px;
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+    display:flex; flex-direction:column;
+    overscroll-behavior:none;
+  }
+
+  main{flex:1; overflow-y:auto; padding:26px 18px 150px}
+  .wrap{max-width:680px; margin:0 auto}
+
+  .msg{margin:0 0 20px}
+  .who{
+    font-family:var(--font-en);
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--text-faint); margin-bottom:7px;
+  }
+  .bubble{
+    background:var(--bubble-ai);
+    border-radius:clamp(14px,2vw,18px);
+    padding:11px 15px;
+    white-space:pre-wrap; word-wrap:break-word;
+    box-shadow:var(--shadow);
+  }
+  .me{max-width:86%; margin-left:auto}
+  .me .bubble{background:var(--bubble-me)}
+  .me .who{text-align:right}
+
+  .think{
+    display:none; margin:0 0 16px; padding:8px 0 8px 12px;
+    border-left:1px solid var(--hairline);
+    color:var(--text-soft); font-size:13px; line-height:1.6;
+    white-space:pre-wrap;
+  }
+  .think b{
+    display:block; font-family:var(--font-en); font-size:11px;
+    letter-spacing:.14em; text-transform:uppercase;
+    color:var(--text-faint); font-weight:600; margin-bottom:5px;
+  }
+
+  footer{
+    position:fixed; left:0; right:0; bottom:0;
+    padding:14px 18px calc(14px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg, transparent, var(--bg) 42%);
+  }
+  .bar{max-width:680px; margin:0 auto; display:flex; gap:9px; align-items:flex-end}
+  .field{
+    flex:1; display:flex; align-items:flex-end; gap:8px;
+    background:var(--field);
+    border:1px solid var(--field-line);
+    border-radius:22px; padding:7px 9px 7px 12px;
+    box-shadow:var(--shadow);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+  }
+  textarea{
+    flex:1; border:0; outline:0; background:transparent; color:var(--text);
+    font:inherit; resize:none; height:24px; max-height:120px;
+    padding:4px 0; line-height:1.5;
+  }
+  textarea::placeholder{color:var(--text-faint)}
+  .icon{
+    width:32px; height:32px; border:0; background:transparent; color:var(--text-soft);
+    display:grid; place-items:center; cursor:pointer; border-radius:50%;
+  }
+  .icon:active{background:var(--hairline)}
+  .send{
+    width:38px; height:38px; border:0; border-radius:50%;
+    background:var(--accent); color:#fff;
+    display:grid; place-items:center; cursor:pointer; flex:none;
+    box-shadow:var(--shadow);
+  }
+  .send:disabled{opacity:.35}
+  .send svg{width:17px; height:17px}
+
+  .chips{max-width:680px; margin:0 auto 8px; display:flex; gap:6px; flex-wrap:wrap}
+  .chip{
+    font-size:12px; background:var(--field); border:1px solid var(--field-line);
+    border-radius:999px; padding:4px 11px; color:var(--text-soft); cursor:pointer;
+  }
+
+  .moon{
+    position:fixed; top:calc(10px + env(safe-area-inset-top)); right:14px;
+    width:34px; height:34px; border:0; border-radius:50%;
+    background:transparent; color:var(--text-faint);
+    display:grid; place-items:center; cursor:pointer; z-index:5;
+  }
+  .moon svg{width:17px; height:17px}
+</style>
+</head>
+<body>
+
+<button class="moon" id="nightBtn" title="night">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>
+  </svg>
+</button>
+
+<main><div class="wrap" id="log"></div></main>
+
+<footer>
+  <div class="chips" id="chips"></div>
+  <div class="bar">
+    <div class="field">
+      <button class="icon" id="clip" title="Attach">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11.5l-8.8 8.8a5 5 0 0 1-7.1-7.1l8.8-8.8a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.6 1.6 0 0 1-2.3-2.3l8-8"/></svg>
+      </button>
+      <input type="file" id="file" multiple hidden>
+      <textarea id="in" rows="1" placeholder="Say something..."></textarea>
+    </div>
+    <button class="send" id="send" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+    </button>
+  </div>
+</footer>
+
+<script>
+try{
+  if(localStorage.getItem('guest_night') === '1'){
+    document.documentElement.setAttribute('data-night', '1');
+  }
+}catch(e){}
+
+document.getElementById('nightBtn').onclick = function(){
+  var now = document.documentElement.getAttribute('data-night') === '1';
+  if(now){
+    document.documentElement.removeAttribute('data-night');
+    try{ localStorage.setItem('guest_night', '0'); }catch(e){}
+  }else{
+    document.documentElement.setAttribute('data-night', '1');
+    try{ localStorage.setItem('guest_night', '1'); }catch(e){}
+  }
+};
+
+var logEl = document.getElementById('log');
+var inp = document.getElementById('in');
+var btn = document.getElementById('send');
+var fileInput = document.getElementById('file');
+var chipsEl = document.getElementById('chips');
+var pending = [];
+var SEP = '§§';
+
+function autoGrow(){
+  inp.style.height = '24px';
+  inp.style.height = Math.min(inp.scrollHeight, 120) + 'px';
+}
+
+function refreshBtn(){
+  btn.disabled = !inp.value.trim() && pending.length === 0;
+}
+
+inp.addEventListener('input', function(){ autoGrow(); refreshBtn(); });
+inp.addEventListener('keydown', function(e){
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+
+document.getElementById('clip').addEventListener('click', function(){ fileInput.click(); });
+
+fileInput.addEventListener('change', function(){
+  for(var i = 0; i < fileInput.files.length; i++){ pending.push(fileInput.files[i]); }
+  fileInput.value = '';
+  renderChips();
+});
+
+function renderChips(){
+  chipsEl.innerHTML = '';
+  for(var i = 0; i < pending.length; i++){
+    var c = document.createElement('span');
+    c.className = 'chip';
+    c.textContent = pending[i].name + '  ×';
+    c.setAttribute('data-i', i);
+    c.addEventListener('click', function(ev){
+      var idx = parseInt(ev.currentTarget.getAttribute('data-i'), 10);
+      pending.splice(idx, 1);
+      renderChips();
+    });
+    chipsEl.appendChild(c);
+  }
+  refreshBtn();
+}
+
+function addMsg(who, text, cls){
+  var m = document.createElement('div');
+  m.className = 'msg ' + (cls || '');
+  var w = document.createElement('div');
+  w.className = 'who';
+  w.textContent = who;
+  var b = document.createElement('div');
+  b.className = 'bubble';
+  b.textContent = text;
+  m.appendChild(w);
+  m.appendChild(b);
+  logEl.appendChild(m);
+  window.scrollTo(0, document.body.scrollHeight);
+  return b;
+}
+
+async function uploadOne(f){
+  var res = await fetch('/upload?name=' + encodeURIComponent(f.name), {method:'POST', body:f});
+  if(!res.ok){ throw new Error('upload failed'); }
+  var data = await res.json();
+  return data.file_id;
+}
+
+async function send(){
+  var text = inp.value.trim();
+  if(!text && pending.length === 0){ return; }
+
+  var files = pending.slice();
+  pending = [];
+  renderChips();
+  inp.value = '';
+  autoGrow();
+  refreshBtn();
+
+  var label = text;
+  if(files.length > 0){
+    var names = [];
+    for(var i = 0; i < files.length; i++){ names.push('+ ' + files[i].name); }
+    label = label ? (label + '  ' + names.join(' ')) : names.join(' ');
+  }
+  addMsg('You', label, 'me');
+
+  var think = document.createElement('div');
+  think.className = 'think';
+  var head = document.createElement('b');
+  head.textContent = 'thinking';
+  think.appendChild(head);
+  logEl.appendChild(think);
+
+  var box = addMsg('Assistant', '');
+
+  try{
+    var ids = [];
+    for(var j = 0; j < files.length; j++){ ids.push(await uploadOne(files[j])); }
+
+    var res = await fetch('/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:text, files:ids})
+    });
+    if(!res.ok){
+      box.textContent = '(' + (await res.text()) + ')';
+      return;
+    }
+
+    var reader = res.body.getReader();
+    var dec = new TextDecoder();
+    var buf = '';
+    while(true){
+      var chunk = await reader.read();
+      if(chunk.done){ break; }
+      buf += dec.decode(chunk.value, {stream:true});
+      var cut = buf.indexOf(SEP);
+      if(cut === -1){
+        box.textContent = buf;
+      } else {
+        think.style.display = 'block';
+        think.innerHTML = '<b>thinking</b>';
+        think.appendChild(document.createTextNode(buf.slice(0, cut)));
+        box.textContent = buf.slice(cut + SEP.length);
+      }
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+  }catch(err){
+    box.textContent = '(' + err.message + ')';
+  }
+}
+
+btn.addEventListener('click', send);
+refreshBtn();
+</script>
+</body>
+</html>

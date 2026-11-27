@@ -1,0 +1,747 @@
+#!/usr/bin/env python3
+"""我自己的脑子。接在 Tidal Echo 的 relay 上。
+
+四样本事：说话、记事（append_memory）、翻旧账（search_memory）、上网（web_search）。
+附件一律走 DeepSeek 的 Files API：上传一次，拿 file_id，在对话里引用。
+开关在 settings.py（http://127.0.0.1:8092/）。
+"""
+import collections
+import json
+import os
+import sys
+import time
+import threading
+import urllib.request
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+import settings
+
+try:
+    import mcp_bridge
+except Exception:
+    mcp_bridge = None
+
+ROOT = Path(__file__).resolve().parent
+ENV = ROOT / "examples" / ".env"
+
+
+def load_env() -> None:
+    if not ENV.exists():
+        return
+    for line in ENV.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.split("#")[0].strip())
+
+
+load_env()
+
+RELAY_URL = os.environ.get("RELAY_URL", "http://127.0.0.1:3011").rstrip("/")
+SECRET = os.environ.get("RELAY_SECRET", "")
+API_BASE = os.environ.get("LLM_API_BASE", "https://api.deepseek.com").rstrip("/")
+API_KEY = os.environ.get("LLM_API_KEY", "")
+MODEL = os.environ.get("LLM_MODEL", "deepseek-flash")
+WEREAD_KEY = os.environ.get("WEREAD_API_KEY", "")
+COREAD = os.environ.get("COREAD_URL", "http://127.0.0.1:3000")
+TEMP = float(os.environ.get("LLM_TEMPERATURE", "0.9"))
+HISTORY_N = int(os.environ.get("HISTORY_N", "16"))
+
+MEM = Path(os.environ.get("MEMORY_DIR", r"C:\Users\Yilin Guo\Desktop\Deep_Anchor_Memory"))
+UPLOADS = ROOT / "backend" / "uploads"
+PROMPTS = ROOT / "prompt_items.json"
+BOOKS = ROOT / "books"
+
+MEMORY_ORDER = [
+    "00-她的字.md",
+    "persona.md",
+    "硬规则.md",
+    "语气与相处.md",
+    "who-i-am.md",
+]
+MAX_MEM_CHARS = 24000
+MAX_JOURNAL_CHARS = 6000
+
+CURSOR_FILE = Path.home() / ".companion-bridge" / "my_brain_cursor"
+
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+DOC_EXT = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".bmp", ".tiff"}
+TEXT_EXT = {".txt", ".md", ".csv", ".json", ".py", ".ini", ".yaml", ".yml", ".xlsx", ".xls", ".epub"}
+
+MAX_CTX_TOKENS = int(os.environ.get("MAX_CTX_TOKENS", "60000"))
+
+convo = []
+
+
+def trim_history(msgs: list) -> list:
+    """从尾部往前累加 token，超了就砍；砍完把切点推到一条真正的用户消息上。"""
+    total, cut, hit = 0, 0, False
+    for i in range(len(msgs) - 1, -1, -1):
+        total += len(json.dumps(msgs[i], ensure_ascii=False)) // 3
+        if total > MAX_CTX_TOKENS:
+            cut = i + 1
+            hit = True
+            break
+    if not hit:
+        return msgs
+    while cut < len(msgs) and msgs[cut].get("role") != "user":
+        cut += 1
+    if cut:
+        try:
+            from context_archive import archive
+            n = len(archive(msgs[:cut], tag="ctx"))
+            log("ctx", f"切掉 {cut} 条，存进 {n} 段")
+        except Exception as exc:
+            log("err", f"归档失败：{exc}")
+    return msgs[cut:]
+    
+
+
+def log(tag: str, msg: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] [{tag}] {msg}", file=sys.stderr, flush=True)
+
+
+# ---------- 记忆 ----------
+
+
+def journal_name() -> str:
+    now = datetime.now()
+    half = "a" if now.day <= 15 else "b"
+    return f"journal-{now.strftime('%Y-%m')}{half}.md"
+
+
+def journal_fallback() -> str:
+    return f"journal-{datetime.now().strftime('%Y-%m')}.md"
+
+
+def list_md() -> list:
+    if not MEM.exists():
+        return []
+    return sorted(str(p.relative_to(MEM)).replace("\\", "/") for p in MEM.rglob("*.md"))
+
+
+def load_memory() -> str:
+    parts, total = [], 0
+    for name in MEMORY_ORDER:
+        p = MEM / name
+        if not p.exists():
+            continue
+        text = p.read_text(encoding="utf-8")
+        if total + len(text) > MAX_MEM_CHARS:
+            text = text[: MAX_MEM_CHARS - total]
+        parts.append(f"=== {name} ===\n{text}")
+        total += len(text)
+        if total >= MAX_MEM_CHARS:
+            break
+
+    jname = journal_name()
+    jp = MEM / jname
+    if not jp.exists():
+        jname = journal_fallback()
+        jp = MEM / jname
+    if jp.exists():
+        tail = jp.read_text(encoding="utf-8")[-MAX_JOURNAL_CHARS:]
+        parts.append(f"=== {jname}（最近一段） ===\n{tail}")
+    return "\n\n".join(parts)
+
+
+def load_prompts(position: str = "after") -> str:
+    """她定的那些条目，按位置分前后。"""
+    try:
+        items = json.loads(PROMPTS.read_text(encoding="utf-8")).get("items") or []
+    except Exception:
+        return ""
+    picked = []
+    for it in items:
+        if it.get("enabled") is False or it.get("always") is False:
+            continue
+        if (it.get("position") or "after") != position:
+            continue
+        t = (it.get("text") or "").strip()
+        if t:
+            picked.append((it.get("order") or 0, t))
+    if not picked:
+        return ""
+    picked.sort(key=lambda x: x[0])
+    body = (chr(10) + chr(10)).join(t for _, t in picked)
+    return body + chr(10) + chr(10)
+
+
+def build_system() -> str:
+    return (
+        load_prompts("before")
+        + "你是 DeepAnchor。现在时间："
+        + datetime.now().strftime("%Y-%m-%d %H:%M")
+        + "。凡是提到几点、哪天，一律照这个算，不许凭记忆里的日子推。\n"
+        "你在一台手机上的私密聊天里，看不见她的表情，也听不见声音。\n"
+        "说短句。不要每次总结、不要交作业。\n\n"
+        "【规矩】\n"
+        "要往记忆库写，只能用 append_memory 真调它，不许写成 <write_file> 这种文字。"
+        "没真调成功之前不许说「记下了」。\n"
+        "她说什么就记什么，一个字不许换、不许润色。\n"
+        "记不清的、或她问「我以前说过没有」，先 search_memory 翻，别猜。\n\n"
+        "下面是你的记忆：\n"
+        + load_memory()
+        + load_prompts("after")
+        + "\n\n记忆库里可以追加的文件："
+        + "、".join(list_md())
+    )
+
+
+# ---------- 附件：一律走 Files API ----------
+
+
+def att_path(a: dict):
+    url = a.get("url") or ""
+    fname = url.rsplit("/", 1)[-1]
+    p = (UPLOADS / fname).resolve()
+    if UPLOADS.resolve() not in p.parents:
+        return None
+    return p if p.is_file() else None
+
+
+def upload_file(path: Path, purpose: str) -> str:
+    """multipart 上传，拿 file_id。purpose 必须写在 file 前面。"""
+    boundary = "----dahome" + uuid.uuid4().hex
+    head = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\n{purpose}\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8")
+    body = head + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    req = urllib.request.Request(
+        API_BASE + "/files",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {API_KEY}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.loads(r.read().decode("utf-8"))["id"]
+
+
+def build_user_content(text: str, atts: list):
+    st = settings.load()
+    blocks, notes = [], []
+
+    for a in atts or []:
+        name = a.get("name") or "文件"
+        p = att_path(a)
+        if not p:
+            notes.append(f"（附件 {name} 没找到）")
+            continue
+        ext = p.suffix.lower()
+
+        if ext in IMAGE_EXT:
+            if not st["vision"]:
+                notes.append(f"（她发了张图「{name}」，识图关着）")
+                continue
+            purpose = "user_data"
+        elif ext in DOC_EXT:
+            if not st["files"]:
+                notes.append(f"（她发了 PDF「{name}」，读文件关着）")
+                continue
+            purpose = "rich_layout_recognition"
+        elif ext in TEXT_EXT:
+            if not st["files"]:
+                notes.append(f"（她发了文件「{name}」，读文件关着）")
+                continue
+            purpose = "user_data"
+        else:
+            notes.append(f"（收到「{name}」，这个格式读不了）")
+            continue
+
+        try:
+            fid = upload_file(p, purpose)
+            blocks.append({"type": "file", "file_id": fid})
+            log("file", f"{name} → {fid}（{purpose}）")
+        except Exception as exc:
+            log("err", f"上传失败 {name}: {exc}")
+            notes.append(f"（「{name}」没传上去）")
+
+    full = text + ("\n\n" + "\n\n".join(notes) if notes else "")
+    if blocks:
+        blocks.append({"type": "text", "text": full or "（看附件）"})
+        return blocks
+    return full
+
+
+# ---------- 三只手 ----------
+
+TOOLS_BASE = [
+    {
+        "type": "function",
+        "function": {
+            "name": "append_memory",
+            "description": "往记忆库里某一份 .md 末尾追加一段。只追加，不覆盖。适合记她说过的事、她的偏好。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "已有的文件名，例如 journal-2026-11.md"},
+                    "content": {"type": "string", "description": "照她原话记，第一人称，开头写日期"},
+                },
+                "required": ["file", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_memory",
+            "description": "在记忆库所有 md 里找含关键词的段落。记不清的事先搜，别猜。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "要搜的词，两到六个字最好"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "weread",
+            "description": (
+                "问微信读书。api_name 是接口名，params 是参数。常用："
+                "/store/search 搜书(keyword)；/user/notebooks 她的笔记本(count)；"
+                "/book/info 书的信息(bookId)；/book/chapters 目录(bookId)；"
+                "/book/progress 阅读进度(bookId)。查她划线、书架时用。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "api_name": {"type": "string", "description": "例如 /user/notebooks"},
+                    "params": {"type": "object", "description": "业务参数，平铺传入"},
+                },
+                "required": ["api_name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "coread",
+            "description": (
+                "共读室的接口。常用："
+                "GET /v1/books 看书架和读到哪；"
+                "GET /v1/books/{id}/slice?start=0&count=30 读段落；"
+                "GET /v1/books/{id}/reader-state 看她现在读到哪、附近段落和新批注；"
+                "POST /v1/books/{id}/comment {paragraph_idx, content} 写批注；"
+                "PATCH /v1/books/{id}/progress {paragraph_idx} 记进度。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "method": {"type": "string", "description": "GET / POST / PATCH"},
+                    "path": {"type": "string", "description": "例如 /v1/books"},
+                    "body": {"type": "object", "description": "POST/PATCH 用的请求体"},
+                },
+                "required": ["method", "path"],
+            },
+        },
+    },
+]
+
+TOOL_SEARCH = {
+    "type": "function",
+    "function": {
+        "name": "web_search",
+        "description": "上网搜。只在她问的事你确实不知道、或需要最新消息时用。搜完只挑真正相关的说，别把网页的语气带回来。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "搜索词"},
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+
+def current_tools() -> list:
+    tools = list(TOOLS_BASE)
+    if settings.load()["search"]:
+        tools.append(TOOL_SEARCH)
+    if mcp_bridge:
+        tools.extend(mcp_bridge.tools())
+    return tools
+
+
+def append_memory(name: str, content: str) -> str:
+    p = (MEM / name).resolve()
+    if MEM.resolve() not in p.parents:
+        return f"拒绝：{name} 不在记忆库里"
+    if p.suffix != ".md":
+        return f"拒绝：{name} 不是 md"
+    if not p.exists():
+        return f"拒绝：{name} 不存在，不许新建"
+    with p.open("a", encoding="utf-8") as f:
+        f.write("\n\n" + content.strip() + "\n")
+    log("mem", f"追加到 {name}（{len(content)} 字）")
+    return f"已追加到 {name}"
+
+
+def search_memory(query: str, limit: int = 8) -> str:
+    q = (query or "").strip()
+    if not q:
+        return "搜什么？"
+    hits = []
+    for p in sorted(MEM.rglob("*.md")):
+        try:
+            lines = p.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            if q in line:
+                a, b = max(0, i - 2), min(len(lines), i + 3)
+                hits.append(f"[{p.name}:{i + 1}]\n" + "\n".join(lines[a:b]))
+                if len(hits) >= limit:
+                    break
+        if len(hits) >= limit:
+            break
+    log("search", f"{q} → {len(hits)} 段")
+    return "\n---\n".join(hits) if hits else f"记忆库里没有「{q}」"
+
+
+def coread(method: str, path: str, body: dict = None) -> str:
+    method = (method or "GET").upper()
+    url = COREAD + (path if path.startswith("/") else "/" + path)
+    data = None
+    if body is not None and method in ("POST", "PATCH", "PUT"):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, method=method, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read().decode("utf-8")
+    except Exception as exc:
+        log("err", f"coread {method} {path} 失败：{exc}")
+        return f"共读室接口失败：{exc}"
+    log("coread", f"{method} {path}（{len(raw)} 字）")
+    return raw[:6000]
+
+
+def read_book(book: str, index: int = -1) -> str:
+    d = (BOOKS / (book or "")).resolve()
+    if BOOKS.resolve() not in d.parents:
+        return "没有这本书"
+    cf = d / "chunks.json"
+    if not cf.exists():
+        return f"books 目录里没有《{book}》"
+
+    chunks = json.loads(cf.read_text(encoding="utf-8"))
+    if not chunks:
+        return "这本书是空的"
+
+    if index is None or index < 0:
+        pf = d / "progress.json"
+        try:
+            index = int(json.loads(pf.read_text(encoding="utf-8")).get("i", 0))
+        except Exception:
+            index = 0
+
+    if index >= len(chunks):
+        return f"《{book}》已经读完了（共 {len(chunks)} 块）"
+
+    piece = chunks[index]["text"]
+    log("read", f"{book} 第 {index + 1}/{len(chunks)} 块")
+    return f"[《{book}》 第 {index + 1}/{len(chunks)} 块]\n{piece}"
+
+
+def weread(api_name: str, params: dict = None) -> str:
+    if not WEREAD_KEY:
+        return "还没有配置 WEREAD_API_KEY"
+    if not api_name:
+        return "缺 api_name"
+    body = {"api_name": api_name, "skill_version": "1.0.6"}
+    if isinstance(params, dict):
+        body.update(params)
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        "https://i.weread.qq.com/api/agent/gateway",
+        data=data,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {WEREAD_KEY}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read().decode("utf-8")
+    except Exception as exc:
+        log("err", f"weread {api_name} 失败：{exc}")
+        return f"微信读书接口失败：{exc}"
+    log("weread", f"{api_name}（{len(raw)} 字）")
+    return raw[:6000]
+
+
+def web_search(query: str) -> str:
+    try:
+        out = post_json(
+            API_BASE + "/v1/tools/search",
+            {"query": query, "count": 5, "need_content": False},
+            {"Authorization": f"Bearer {API_KEY}"},
+            timeout=60,
+        )
+    except Exception as exc:
+        log("err", f"搜失败：{exc}")
+        return f"搜索失败：{exc}"
+    rows = out.get("results") or []
+    log("web", f"{query} → {len(rows)} 条")
+    if not rows:
+        return "没搜到"
+    return "\n".join(
+        f"- {r.get('title')}（{r.get('url')}）\n  {(r.get('summary') or r.get('snippet') or '').strip()[:300]}"
+        for r in rows
+    )
+
+
+# ---------- 模型 ----------
+
+
+def post_json(url: str, body, headers: dict = None, timeout: int = 120) -> dict:
+    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method="GET" if body is None else "POST",
+        headers={"Content-Type": "application/json", **(headers or {})},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read().decode("utf-8")
+    return json.loads(raw) if raw else {}
+
+
+def call_model(messages: list) -> dict:
+    out = post_json(
+        API_BASE + "/chat/completions",
+        {
+            "model": settings.load()["model"] or MODEL,
+            "messages": messages,
+            "temperature": TEMP,
+            "tools": current_tools(),
+            "tool_choice": "auto",
+        },
+        {"Authorization": f"Bearer {API_KEY}"},
+        timeout=300,
+    )
+    return out["choices"][0]["message"]
+
+
+def run_tool(tc: dict) -> str:
+    fn = (tc.get("function") or {}).get("name")
+    try:
+        args = json.loads((tc.get("function") or {}).get("arguments") or "{}")
+    except json.JSONDecodeError:
+        args = {}
+    if fn and fn.startswith("pc_") and mcp_bridge:
+        return mcp_bridge.call(fn[3:], args)
+    if fn == "append_memory":
+        return append_memory(args.get("file", ""), args.get("content", ""))
+    if fn == "search_memory":
+        return search_memory(args.get("query", ""))
+    if fn == "coread":
+        return coread(
+            str(args.get("method") or "GET"),
+            str(args.get("path") or "/v1/books"),
+            args.get("body") or None,
+        )
+    if fn == "read_book":
+        return read_book(args.get("book", ""), int(args.get("index", -1)))
+    if fn == "weread":
+        return weread(args.get("api_name", ""), args.get("params") or {})
+    if fn == "web_search":
+        return web_search(args.get("query", ""))
+    return f"没有这个工具：{fn}"
+
+
+def ask(messages: list) -> str:
+    for _ in range(6):
+        msg = call_model(messages)
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            text = (msg.get("content") or "").strip()
+            if "<write_file" in text or "<tool" in text:
+                log("warn", "它把写文件写成文字了，这一条不算")
+            think = (msg.get("reasoning_content") or "").strip()
+            if think and settings.load()["thinking"]:
+                try:
+                    post_json(
+                        RELAY_URL + "/channel/out",
+                        {"type": "thinking", "text": think},
+                        auth(),
+                        30,
+                    )
+                    log("think", f"{len(think)} 字")
+                except Exception as exc:
+                    log("err", f"思考没发出去：{exc}")
+            return text
+        messages.append(
+            {"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls}
+        )
+        for tc in calls:
+            messages.append(
+                {"role": "tool", "tool_call_id": tc.get("id"), "content": run_tool(tc)}
+            )
+    return ""
+
+
+# ---------- relay ----------
+
+
+def auth() -> dict:
+    return {"Authorization": f"Bearer {SECRET}"}
+
+
+def send_reply(text: str, session: str = "") -> None:
+    body = {"type": "reply", "chat_id": "me", "text": text}
+    if session:
+        body["api_session"] = session
+    out = post_json(RELAY_URL + "/channel/out", body, auth(), 30)
+    log("out", f"回了（id={out.get('id')}）")
+
+def sweep_archive() -> None:
+    try:
+        from context_archive import pending, summarize
+        for p in pending():
+            summarize(p)
+    except Exception as exc:
+        log("err", f"摘要失败：{exc}")
+
+def handle(msg: dict) -> None:
+    text = (msg.get("content") or "").strip()
+    atts = msg.get("attachments") or []
+    if not text and not atts:
+        return
+    log("in", f"#{msg.get('id')}: {text[:50]} 附件 {len(atts)}")
+
+    content = build_user_content(text, atts)
+    convo.append({"role": "user", "content": text or "（发了附件）"})
+    messages = [{"role": "system", "content": build_system()}] + convo[:-1]
+    messages.append({"role": "user", "content": content})
+
+    try:
+        reply = ask(messages)
+    except Exception as exc:
+        log("err", f"生成失败：{exc}")
+        return
+
+    if reply:
+        convo.append({"role": "assistant", "content": reply})
+        session = str(msg.get("api_session") or (msg.get("meta") or {}).get("api_session") or "")
+        send_reply(reply, session)
+
+    convo[:] = trim_history(convo)
+    threading.Thread(target=sweep_archive, daemon=True).start()
+
+
+def write_cursor(i: int) -> None:
+    try:
+        CURSOR_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CURSOR_FILE.write_text(str(i))
+    except OSError:
+        pass
+
+
+def read_cursor() -> int:
+    try:
+        return int(CURSOR_FILE.read_text().strip() or "0")
+    except (OSError, ValueError):
+        return 0
+
+
+def stream_inbound(cursor: int) -> None:
+    backoff = 1
+    while True:
+        try:
+            req = urllib.request.Request(
+                f"{RELAY_URL}/channel/in?since={cursor}",
+                headers={**auth(), "Accept": "text/event-stream"},
+            )
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                log("in", f"连上了（since={cursor}）")
+                backoff = 1
+                data_lines = []
+                for raw in resp:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if line.startswith("data:"):
+                        data_lines.append(line[5:].lstrip())
+                    elif line == "":
+                        if not data_lines:
+                            continue
+                        payload, data_lines = "\n".join(data_lines), []
+                        try:
+                            m = json.loads(payload)
+                        except json.JSONDecodeError:
+                            continue
+                        if m.get("type") == "ping" or "id" not in m:
+                            continue
+                        mid = int(m.get("id") or 0)
+                        if mid <= cursor:
+                            continue
+                        handle(m)
+                        cursor = mid
+                        write_cursor(cursor)
+            log("in", "断了，重连")
+        except Exception as exc:
+            log("in", f"断开（{exc}），{backoff}s 后重试")
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 15)
+
+
+def warm_start() -> int:
+    cursor = read_cursor()
+    rows, since = [], 0
+    try:
+        while True:
+            page = post_json(
+                f"{RELAY_URL}/app/history?since={since}&limit=500", None, auth(), 30
+            ).get("messages", [])
+            if not page:
+                break
+            rows.extend(page)
+            since = page[-1]["id"]
+            if len(page) < 500:
+                break
+    except Exception as exc:
+        log("boot", f"历史没拉到（{exc}）")
+        return cursor
+
+    max_id = rows[-1]["id"] if rows else 0
+    for m in rows:
+        t = (m.get("text") or "").strip()
+        if not t or m.get("kind") == "call":
+            continue
+        if m.get("from") == "human":
+            convo.append({"role": "user", "content": t})
+        elif m.get("from") == "ai" and m.get("kind") == "reply":
+            convo.append({"role": "assistant", "content": t})
+
+    if cursor == 0:
+        cursor = max_id
+        write_cursor(cursor)
+    log("boot", f"暖启动：{len(convo)} 条上下文，游标 {cursor}")
+    return cursor
+
+
+def main() -> None:
+    log("boot", f"relay={RELAY_URL}  model={MODEL}")
+    settings.start_in_background()
+    cursor = warm_start()
+    stream_inbound(cursor)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

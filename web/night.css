@@ -1,0 +1,101 @@
+/* 夜灯 · 照 RikkaHub 那种调子：近黑底，深灰卡片，灰白字 */
+html[data-night="1"]{
+  --bg:#0A0A0B;
+  --header-bg:#0A0A0B;
+  --hairline:rgba(255,255,255,.08);
+  --text:#EDEFF1;
+  --text-soft:#A8ADB3;
+  --text-faint:#7A7F85;
+  --bubble-ai-bg:#1C1E21;
+  --bubble-ai-fg:#EDEFF1;
+  --bubble-ai-line:transparent;
+  --bubble-human-bg:#26282C;
+  --bubble-human-fg:#F2F4F6;
+  --bubble-human-line:transparent;
+  --accent:#7FA8C9;
+  --send-bg:#2F4C66;
+  --tick:#5E7A8F;
+  --accent-fg:#0A0A0B;
+  --think-flourish:rgba(127,168,201,.40);
+  --think-label:#8E939A;
+  --think-body:#A6ABB1;
+  --composer-bg:#141618;
+  --field-bg:#17191C;
+  --field-line:rgba(255,255,255,.10);
+  --shadow:0 18px 46px rgba(0,0,0,.65);
+  --soft-shadow:0 14px 34px rgba(0,0,0,.55);
+  --scrim:linear-gradient(180deg, rgba(0,0,0,.90), rgba(0,0,0,.82) 30%, rgba(0,0,0,.88) 68%, rgba(0,0,0,.94));
+  --card-bg:rgba(28,30,33,.78);
+  --card-line:rgba(255,255,255,.07);
+  --card-shadow:0 10px 28px rgba(0,0,0,.55);
+  --seg-track:rgba(255,255,255,.08);
+  --seg-thumb:rgba(255,255,255,.16);
+  --seg-thumb-shadow:0 2px 8px rgba(0,0,0,.55);
+  --row-press:rgba(255,255,255,.06);
+  --slider-track:rgba(255,255,255,.14);
+  --slider-thumb:#7FA8C9;
+  --info-ring:rgba(255,255,255,.20);
+  --status-dot:#4FAE7F;
+  --call-glass-top:rgba(23,24,26,.88);
+  --call-glass-bot:rgba(15,16,18,.80);
+  --call-glass-edge:rgba(255,255,255,.12);
+  --call-glass-hi:rgba(255,255,255,.08);
+  --call-glass-glow:rgba(127,168,201,.16);
+  --call-glass-shadow:0 20px 50px rgba(0,0,0,.70);
+  --call-scrim:rgba(0,0,0,.55);
+  --call-hangup-bg:#A9616A;
+  --call-hangup-shadow:rgba(0,0,0,.55);
+}
+
+/* ── 输入区：它自己的那套，单独压一道 ── */
+html[data-night="1"] .composer{
+  background:transparent !important;
+}
+html[data-night="1"] .composer .field{
+  background:#17191C !important;
+  border-color:rgba(255,255,255,.10) !important;
+  box-shadow:0 12px 34px rgba(0,0,0,.60) !important;
+}
+html[data-night="1"] .composer textarea,
+html[data-night="1"] .composer #input{
+  background:transparent !important;
+  color:#EDEFF1 !important;
+}
+html[data-night="1"] .composer textarea::placeholder{
+  color:rgba(255,255,255,.28) !important;
+}
+html[data-night="1"] .composer .field svg{
+  stroke:#9AA3AC !important;
+  color:#9AA3AC !important;
+}
+html[data-night="1"] .floatbtn{
+  background:#26282C !important;
+  border-color:rgba(255,255,255,.08) !important;
+}
+html[data-night="1"] .floatbtn svg{
+  stroke:#C4CAD0 !important;
+}
+
+/* ── 气泡 ── */
+html[data-night="1"] .row.ai .bubble{
+  background:#1C1E21 !important;
+  color:#EDEFF1 !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.45) !important;
+}
+html[data-night="1"] .row.human .bubble{
+  background:#26282C !important;
+  color:#F2F4F6 !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.45) !important;
+}
+
+/* ── 其它的字 ── */
+html[data-night="1"] .session-title,
+html[data-night="1"] .empty p{
+  color:var(--text) !important;
+}
+
+html[data-night="1"] img{filter:brightness(.72)}
+
+#nightBtn{position:fixed;right:14px;bottom:98px;width:38px;height:38px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.14);background:rgba(23,24,26,.8);color:#cfd6dd;
+  font-size:15px;line-height:1;z-index:9999;backdrop-filter:blur(6px);cursor:pointer}

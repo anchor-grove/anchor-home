@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Study room</title>
+<style>
+  :root{
+    --bg:#F4F2EF; --ink:#2B2724; --soft:#8A827A; --line:rgba(43,39,36,.10); --hover:rgba(43,39,36,.04);
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --latin:"Cormorant Garamond",Georgia,serif;
+  }
+  html[data-night="1"]{
+    --bg:#0A0A0B; --ink:#EDEFF1; --soft:#6E757D; --line:rgba(255,255,255,.08); --hover:rgba(255,255,255,.04);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--serif);
+       font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased}
+  main{max-width:720px;margin:0 auto;padding:44px 22px 80px}
+  h1{font-family:var(--latin);font-size:23px;font-weight:500;letter-spacing:.1em;
+     text-transform:uppercase;margin:0 0 6px}
+  p.sub{color:var(--soft);font-size:13px;margin:0 0 36px;letter-spacing:.04em}
+  .item{display:flex;align-items:center;gap:16px;padding:20px 4px;border-bottom:1px solid var(--line);
+        cursor:pointer;transition:background .16s}
+  .item:hover{background:var(--hover)}
+  .item .name{font-size:16.5px;letter-spacing:.02em;flex:1}
+  .item .meta{font-family:var(--latin);font-size:12px;letter-spacing:.14em;color:var(--soft)}
+  .empty{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Study room</h1>
+  <p class="sub">翻开一本，它就看着同一页</p>
+  <div id="list"></div>
+</main>
+<script>
+try{
+  if(localStorage.getItem('companion_night') === '1'){
+    document.documentElement.setAttribute('data-night', '1');
+  }
+}catch(e){}
+
+var listEl = document.getElementById('list');
+
+fetch('/api/books').then(function(r){ return r.json(); }).then(function(d){
+  var books = d.books || [];
+  if(books.length === 0){
+    var e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = '书架还空着。把 PDF 放进 books 目录就能看见。';
+    listEl.appendChild(e);
+    return;
+  }
+  books.forEach(function(name){
+    var row = document.createElement('div');
+    row.className = 'item';
+    var n = document.createElement('div');
+    n.className = 'name';
+    n.textContent = name;
+    var m = document.createElement('div');
+    m.className = 'meta';
+    m.textContent = 'OPEN';
+    row.appendChild(n);
+    row.appendChild(m);
+    row.onclick = function(){
+      location.href = 'read.html?book=' + encodeURIComponent(name);
+    };
+    listEl.appendChild(row);
+  });
+}).catch(function(){
+  listEl.textContent = '读不到书架，服务可能没开。';
+});
+</script>
+</body>
+</html>
