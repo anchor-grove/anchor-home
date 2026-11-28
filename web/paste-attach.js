@@ -131,6 +131,7 @@
     };
     seen.add(tempKey);
     setMessage(opt, { render: false, cache: false });
+    rememberPendingOutgoing(tempKey, text, ts);
     freshKeys.add(tempKey);
     playSendSound();
     scheduleRender({ stickToBottom: true });

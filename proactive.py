@@ -62,7 +62,7 @@ def save_profiles(d: dict) -> None:
 def recent() -> list:
     try:
         return brain.post_json(
-            brain.RELAY_URL + "/app/history?since=0&limit=30",
+            brain.RELAY_URL + "/app/history?latest=1&limit=40",
             None,
             brain.auth(),
             timeout=30,

@@ -237,6 +237,15 @@ def history(since: int, limit: int) -> list:
     return rows_to_messages(rows)
 
 
+def recent_messages(limit: int) -> list:
+    """Newest messages across every window, returned oldest-first."""
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return list(reversed(rows_to_messages(rows)))
+
+
 def history_for_session(session_id: str, since: int, limit: int) -> list:
     session_id = (session_id or "").strip()
     if not session_id:
@@ -1019,9 +1028,12 @@ async def app_status(request: Request):
 
 
 @app.get("/app/history")
-async def app_history(request: Request, since: int = 0, limit: int = 200, session_id: str = ""):
+async def app_history(request: Request, since: int = 0, limit: int = 200, session_id: str = "", latest: int = 0):
     check_auth(request)
-    rows = history_for_session(session_id, since, min(limit, 500)) if session_id else history(since, min(limit, 500))
+    if latest:
+        rows = recent_messages(min(limit, 500))
+    else:
+        rows = history_for_session(session_id, since, min(limit, 500)) if session_id else history(since, min(limit, 500))
     return {"messages": [app_payload(m) for m in rows]}
 
 
