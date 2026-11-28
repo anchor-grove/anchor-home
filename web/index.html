@@ -6399,5 +6399,28 @@ window.__delSession = async function(id){
   }, true);
 })();
 </script>
+<style id="__codefix">
+#scroll .bubble .txt code{ -webkit-user-select:text !important; user-select:text !important; -webkit-touch-callout:default !important; }
+</style>
+<script id="__codefix">
+(function(){
+  document.addEventListener("click", function(e){
+    var t = e.target;
+    var c = t && t.closest ? t.closest("code") : null;
+    if(!c || !c.closest(".bubble .txt")) return;
+    var v = c.textContent || "";
+    if(!v) return;
+    e.preventDefault(); e.stopPropagation();
+    function done(){ if(typeof showToast === "function") showToast("已复制"); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(v).then(done).catch(function(){});
+    }else{
+      var ta=document.createElement("textarea"); ta.value=v; ta.style.position="fixed"; ta.style.opacity="0";
+      document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); }catch(_){}
+      ta.remove(); done();
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
