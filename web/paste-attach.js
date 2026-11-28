@@ -1,7 +1,7 @@
 /* 粘贴/选图先进待发区，打完字再一起发。
    靠捕获阶段抢先接管 paste、clipInput.change、发送键和回车，原来的“粘上就发”会被拦掉。 */
 (function () {
-  var MAX = 10 * 1024 * 1024;
+  var MAX = 20 * 1024 * 1024;
   var pend = [];
 
   function isImg(f) {
@@ -61,7 +61,7 @@
 
   function add(files) {
     Array.prototype.forEach.call(files || [], function (f) {
-      if (f.size > MAX) { showToast("文件超过 10MB，发不了"); return; }
+      if (f.size > MAX) { showToast("文件超过 20MB，发不了"); return; }
       var im = isImg(f);
       pend.push({
         file: f,

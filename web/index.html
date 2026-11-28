@@ -4619,6 +4619,7 @@ function confirmOptimistic(tempKey, serverId, serverMessage){
   });
   messageByKey.set(realKey, existing);
   seen.add(realKey);
+  chatMessages = chatMessages.filter((x) => x === existing || msgKey(x.id) !== realKey);
   invalidateRows();
   const idNum = msgNum(serverId);
   if (idNum > lastId) lastId = idNum;
@@ -5838,7 +5839,7 @@ async function doSend(){
 }
 
 /* ════════════ 附件发送 ════════════ */
-const ATT_MAX = 10 * 1024 * 1024;
+const ATT_MAX = 20 * 1024 * 1024;
 function isImageFile(file){
   return /^image\//.test(file.type || "") || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(file.name || "");
 }
@@ -5881,7 +5882,7 @@ async function sendOneFile(file){
       if (conv){ blob = conv.blob; name = conv.name; mime = "image/jpeg"; imgW = conv.width || 0; imgH = conv.height || 0; }
     }catch(_){}
   }
-  if (blob.size > ATT_MAX){ showToast("文件超过 10MB，发不了"); return; }
+  if (blob.size > ATT_MAX){ showToast("文件超过 20MB，发不了"); return; }
   const kind = image ? "image" : "file";
   const localUrl = image ? URL.createObjectURL(blob) : "";
   const optimisticTs = Date.now();
@@ -5909,7 +5910,7 @@ async function sendOneFile(file){
   }catch(err){
     dropPendingOutgoing(tempKey);
     if (String(err.message) === "401") return;
-    if (String(err.message) === "413") showToast("文件太大（上限 10MB）");
+    if (String(err.message) === "413") showToast("文件太大（上限 20MB）");
     setMessage({ ...optimistic, meta: { attachments: [{ ...att0, uploading: false, failed: true }] }, status: "failed" });
   }
 }
