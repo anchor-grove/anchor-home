@@ -13,8 +13,11 @@
     if (!el) {
       el = document.createElement("div");
       el.id = "__pend";
-      el.style.cssText = "position:fixed;left:0;right:0;z-index:99;display:none;gap:8px;" +
-        "padding:8px 16px;overflow-x:auto;bottom:calc(96px + env(safe-area-inset-bottom))";
+      el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);" +
+        "width:min(100vw, 941px);z-index:99;display:none;gap:8px;flex-wrap:nowrap;" +
+        "padding:0 var(--side-pad, 16px) 8px;overflow-x:auto;overflow-y:hidden;" +
+        "justify-content:flex-start;align-items:flex-end;" +
+        "bottom:calc(clamp(42px, 5.5vw, 56px) + clamp(10px, 1.6vw, 18px) + env(safe-area-inset-bottom) + 6px)";
       document.body.appendChild(el);
     }
     return el;
