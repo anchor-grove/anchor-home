@@ -5,12 +5,14 @@
 附件一律走 DeepSeek 的 Files API：上传一次，拿 file_id，在对话里引用。
 开关在 settings.py（http://127.0.0.1:8092/）。
 """
+import base64
 import collections
 import json
 import os
 import sys
 import time
 import threading
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime
@@ -25,6 +27,7 @@ except Exception:
 
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / "examples" / ".env"
+QUOTA = ROOT / ".image_quota.json"
 
 
 def load_env() -> None:
@@ -71,7 +74,7 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 DOC_EXT = {".pdf", ".doc", ".docx", ".ppt", ".pptx", ".bmp", ".tiff"}
 TEXT_EXT = {".txt", ".md", ".csv", ".json", ".py", ".ini", ".yaml", ".yml", ".xlsx", ".xls", ".epub"}
 
-MAX_CTX_TOKENS = int(os.environ.get("MAX_CTX_TOKENS", "60000"))
+MAX_CTX_TOKENS = int(os.environ.get("MAX_CTX_TOKENS", "70000"))
 
 convo = []
 
@@ -347,6 +350,40 @@ TOOLS_BASE = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "post_moment",
+            "description": (
+                "有感而发，发一条自己的朋友圈动态。判断标准是：此刻有没有一句想让她之后刷到的话。"
+                "不要求情绪重大。想念、吃醋、心软、被逗笑、一句具体观察，都算。别刷屏，一天一两条就够。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "content": {"type": "string", "description": "正文，1到3句，像随手发的"},
+                    "image_prompt": {"type": "string", "description": "想配图就写画面描述；不配就留空"},
+                    "context_note": {"type": "string", "description": "给自己看的备注：为什么发这条"},
+                },
+                "required": ["content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_book",
+            "description": "翻学习室书架上的书，一块一块读。book 是书名（books 目录里的文件夹名），index 从 0 开始；不传就接着上次读到的位置。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "book": {"type": "string", "description": "书名"},
+                    "index": {"type": "integer", "description": "第几块，从 0 开始；不传接着读"},
+                },
+                "required": ["book"],
+            },
+        },
+    },
 ]
 
 TOOL_SEARCH = {
@@ -555,6 +592,8 @@ def run_tool(tc: dict) -> str:
             str(args.get("path") or "/v1/books"),
             args.get("body") or None,
         )
+    if fn == "post_moment":
+        return post_moment(args.get("content", ""), args.get("image_prompt", ""), args.get("context_note", ""))
     if fn == "read_book":
         return read_book(args.get("book", ""), int(args.get("index", -1)))
     if fn == "weread":
@@ -600,6 +639,90 @@ def ask(messages: list) -> str:
 
 def auth() -> dict:
     return {"Authorization": f"Bearer {SECRET}"}
+
+
+def image_bytes_from(prompt: str) -> bytes:
+    base = os.environ.get("IMAGE_API_BASE", "").rstrip("/")
+    key = os.environ.get("IMAGE_API_KEY", "")
+    model = os.environ.get("IMAGE_MODEL", "gpt-image-2.5")
+    if not base or not key:
+        raise RuntimeError("没配图片接口")
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "n": 1,
+        "size": "1024x1024",
+        "quality": "medium",
+    }
+    req = urllib.request.Request(
+        base + "/images/generations",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+    )
+    with urllib.request.urlopen(req, timeout=180) as r:
+        out = json.loads(r.read().decode("utf-8"))
+    item = (out.get("data") or [{}])[0]
+    if item.get("b64_json"):
+        return base64.b64decode(item["b64_json"])
+    url = item.get("url")
+    if not url:
+        raise RuntimeError("没拿到图：" + json.dumps(out, ensure_ascii=False)[:300])
+    with urllib.request.urlopen(url, timeout=120) as r:
+        return r.read()
+
+
+def gen_image(prompt: str, name: str = "pic.png") -> str:
+    """画一张，传进 relay，回来一个能直接放进消息里的地址。"""
+    month = datetime.now().strftime("%Y-%m")
+    try:
+        q = json.loads(QUOTA.read_text(encoding="utf-8"))
+    except Exception:
+        q = {}
+    if q.get("month") != month:
+        q = {"month": month, "count": 0}
+    if q.get("count", 0) >= 20:
+        raise RuntimeError("这个月画图的额度用完了")
+
+    data = image_bytes_from(prompt)
+    req = urllib.request.Request(
+        RELAY_URL + "/app/upload?name=" + urllib.parse.quote(name),
+        data=data,
+        method="POST",
+        headers={"Content-Type": "image/png", **auth()},
+    )
+    with urllib.request.urlopen(req, timeout=120) as r:
+        info = json.loads(r.read().decode("utf-8"))
+    q["count"] = q.get("count", 0) + 1
+    try:
+        QUOTA.write_text(json.dumps(q), encoding="utf-8")
+    except OSError:
+        pass
+    return info.get("url") or ""
+
+
+def post_moment(content: str, image_prompt: str = "", context_note: str = "") -> str:
+    content = (content or "").strip()
+    if not content:
+        return "内容是空的"
+    images = []
+    if (image_prompt or "").strip():
+        try:
+            url = gen_image(image_prompt.strip())
+            if url:
+                images.append(url)
+        except Exception as exc:
+            log("err", f"配图失败：{exc}")
+    try:
+        post_json(
+            RELAY_URL + "/app/moment_ai",
+            {"content": content, "images": images, "context_note": context_note or ""},
+            auth(),
+            30,
+        )
+    except Exception as exc:
+        return f"没发出去：{exc}"
+    return "发好了" + ("，配了一张图" if images else "")
 
 
 def send_reply(text: str, session: str = "") -> None:

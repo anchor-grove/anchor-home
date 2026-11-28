@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moments</title>
+<style>
+  :root{--bg:#F4F2EF;--ink:#2B2724;--soft:#8A827A;--line:rgba(43,39,36,.10);--hover:rgba(43,39,36,.04);
+        --serif:"Noto Serif SC","Songti SC",serif;--latin:"Cormorant Garamond",Georgia,serif}
+  html[data-night="1"]{--bg:#0A0A0B;--ink:#EDEFF1;--soft:#6E757D;--line:rgba(255,255,255,.08);--hover:rgba(255,255,255,.04)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--serif);font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased}
+  main{max-width:680px;margin:0 auto;padding:44px 22px 90px}
+  h1{font-family:var(--latin);font-size:23px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;margin:0 0 6px}
+  p.sub{color:var(--soft);font-size:13px;margin:0 0 28px;letter-spacing:.04em}
+  .compose{display:flex;gap:10px;align-items:flex-end;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:34px}
+  .compose textarea{flex:1;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;resize:none;line-height:1.7;max-height:120px}
+  .compose button{border:0;background:transparent;color:var(--soft);font:inherit;font-size:14px;cursor:pointer;padding:4px 2px}
+  .compose button:disabled{opacity:.4}
+  .item{padding:22px 2px;border-bottom:1px solid var(--line)}
+  .item .who{font-size:12px;letter-spacing:.14em;color:var(--soft);font-family:var(--latin);text-transform:uppercase;margin-bottom:8px}
+  .item .body{white-space:pre-wrap}
+  .item .imgs{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .item .imgs img{max-width:100%;max-height:340px;border-radius:10px;display:block}
+  .item .foot{display:flex;gap:18px;margin-top:14px;font-size:13px;color:var(--soft)}
+  .item .foot span{cursor:pointer}
+  .item .foot .on{color:var(--ink)}
+  .who .del{float:right;cursor:pointer;opacity:.45;font-size:15px;line-height:1}
+  .cmt{margin-top:8px;font-size:14px;line-height:1.75}
+  .cmt .nm{color:#576b95;font-weight:400}
+  .cmt b{font-weight:400;color:var(--ink)}
+  .cv{display:flex;gap:8px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  .cv input{flex:1;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:14px}
+  .cv button{border:0;background:transparent;color:var(--soft);font:inherit;font-size:13px;cursor:pointer}
+  .prev:empty{display:none}
+  .prev{margin:-14px 0 20px}
+  .prev img{width:92px;height:92px;object-fit:cover;border-radius:10px;display:block}
+  .compose .pick{font-size:19px;color:var(--soft);cursor:pointer;padding:0 4px;line-height:1}
+  .compose .pick.on{color:var(--ink)}
+  .empty{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Moments</h1>
+  <p class="sub">路过的时候看一眼</p>
+  <div class="compose">
+    <textarea id="ta" rows="1" placeholder="说点什么"></textarea>
+    <label class="pick" for="pic" title="加一张图">+</label>
+    <input type="file" id="pic" accept="image/*" hidden>
+    <button id="send">send</button>
+  </div>
+  <div class="prev" id="prev"></div>
+  <div id="list"></div>
+</main>
+<script>
+try{ if(localStorage.getItem('companion_night') === '1') document.documentElement.setAttribute('data-night','1'); }catch(e){}
+
+var RELAY = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 'http://127.0.0.1:3011' : location.origin + '/relay';
+var SECRET = '';
+try{ SECRET = localStorage.getItem('companion_secret') || ''; }catch(e){}
+
+function api(path, opts){
+  opts = opts || {};
+  opts.headers = Object.assign({'Authorization':'Bearer ' + SECRET}, opts.headers || {});
+  if (opts.body) opts.headers['Content-Type'] = 'application/json';
+  return fetch(RELAY + path, opts);
+}
+
+var listEl = document.getElementById('list');
+var ta = document.getElementById('ta');
+var sendBtn = document.getElementById('send');
+
+function esc(s){ return (s||'').replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+
+function fmt(ts){
+  try{
+    var d = new Date(ts);
+    return (d.getMonth()+1) + '月' + d.getDate() + '日 ' + ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2);
+  }catch(e){ return ''; }
+}
+
+function render(entries){
+  listEl.innerHTML = '';
+  if(!entries.length){
+    listEl.innerHTML = '<div class="empty">还没有动态。</div>';
+    return;
+  }
+  entries.forEach(function(m){
+    var el = document.createElement('div');
+    el.className = 'item';
+    var who = m.author === 'ai' ? 'DeepAnchor' : '我';
+    var imgs = (m.images || []).map(function(u){ var src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(SECRET); return '<img src="' + src + '" alt="">'; }).join('');
+    var byId = {};
+    (m.comments || []).forEach(function(x){ byId[x.id] = x; });
+    function nm(a){ return '<b class="nm">' + (a === 'ai' ? 'DeepAnchor' : '我') + '</b>'; }
+    var cmts = (m.comments || []).map(function(c){
+      var t = c.reply_to ? byId[c.reply_to] : null;
+      var head = t ? (nm(c.author) + ' 回复 ' + nm(t.author)) : nm(c.author);
+      return '<div class="cmt">' + head + '：' + esc(c.content) + '</div>';
+    }).join('');
+    el.innerHTML =
+      '<div class="who">' + who + ' · ' + fmt(m.created_at) + '<span class="del">×</span></div>' +
+      '<div class="body">' + esc(m.content) + '</div>' +
+      (imgs ? '<div class="imgs">' + imgs + '</div>' : '') +
+      '<div class="foot"><span class="like' + (m.human_liked ? ' on' : '') + '">' + (m.human_liked ? '♥ 我 赞过' : '♡ 赞') + '</span>' + (m.liked ? '<span>DeepAnchor 赞过</span>' : '') + '</div>' + (m.reply_content ? '<div class="cmt">' + nm('ai') + '：' + esc(m.reply_content) + '</div>' : '')
+      + cmts
+      + '<div class="cv"><input class="ci" placeholder="说一句"><button class="cb">send</button></div>';
+    el.querySelector('.like').onclick = function(){
+      api('/app/moments/' + m.id + '/like', {method:'POST', body: JSON.stringify({liked: !m.human_liked})}).then(load).catch(function(){});
+    };
+    var ci = el.querySelector('.ci'), cb = el.querySelector('.cb');
+    cb.onclick = function(){
+      var t = ci.value.trim();
+      if(!t) return;
+      cb.disabled = true;
+      api('/app/moments/' + m.id + '/comment', {method:'POST', body: JSON.stringify({content: t, images: pics})})
+        .then(function(){ load(); })
+        .catch(function(){ cb.disabled = false; });
+    };
+    el.querySelector('.del').onclick = function(){
+      if(!confirm('删掉这条？')) return;
+      api('/app/moments/' + m.id, {method:'DELETE'}).then(load).catch(function(){});
+    };
+    listEl.appendChild(el);
+  });
+}
+
+function load(){
+  api('/app/moments').then(function(r){ return r.json(); }).then(function(d){
+    render(d.entries || []);
+  }).catch(function(){
+    listEl.innerHTML = '<div class="empty">拉不到，可能连不上。</div>';
+  });
+}
+
+var pics = [];
+var picEl = document.getElementById('pic');
+var pickEl = document.querySelector('.pick');
+function shrink(file, maxSide, quality){
+  return new Promise(function(res){
+    var img = new Image();
+    img.onload = function(){
+      var w = img.width, h = img.height;
+      var k = Math.min(1, maxSide / Math.max(w, h));
+      var c = document.createElement('canvas');
+      c.width = Math.round(w * k);
+      c.height = Math.round(h * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(function(b){ res(b || file); }, 'image/jpeg', quality);
+    };
+    img.onerror = function(){ res(file); };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+picEl.onchange = function(){
+  var f = picEl.files && picEl.files[0];
+  if(!f) return;
+  pickEl.textContent = '…';
+  document.getElementById('prev').innerHTML = '<img src="' + URL.createObjectURL(f) + '" alt="">';
+  shrink(f, 1600, 0.82).then(function(blob){
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', RELAY + '/app/upload?name=' + encodeURIComponent('pic.jpg'));
+    xhr.setRequestHeader('Authorization', 'Bearer ' + SECRET);
+    xhr.setRequestHeader('Content-Type', 'image/jpeg');
+    xhr.onload = function(){
+      if(xhr.status === 200){
+        try{
+          pics.push(JSON.parse(xhr.responseText).url);
+          pickEl.textContent = '✓';
+          pickEl.classList.add('on');
+        }catch(e){ pickEl.textContent = '+'; }
+      } else {
+        pickEl.textContent = '+';
+      }
+      picEl.value = '';
+    };
+    xhr.onerror = function(){ pickEl.textContent = '+'; };
+    xhr.send(blob);
+  });
+};
+
+sendBtn.onclick = function(){
+  var t = ta.value.trim();
+  if(!t && !pics.length) return;
+  sendBtn.disabled = true;
+  api('/app/moments', {method:'POST', body: JSON.stringify({content: t, images: pics})})
+    .then(function(){ ta.value = ''; pics = []; pickEl.textContent = '+'; pickEl.classList.remove('on'); document.getElementById('prev').innerHTML = ''; load(); })
+    .catch(function(){})
+    .then(function(){ sendBtn.disabled = false; });
+};
+
+ta.addEventListener('input', function(){
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+});
+
+load();
+</script>
+</body>
+</html>

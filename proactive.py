@@ -3,7 +3,9 @@
 import json
 import os
 import random
+import re
 import time
+import pathlib
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -142,8 +144,15 @@ def tick() -> None:
         save_state(st)
         return
 
+    sess = ""
+    for m in reversed(rows):
+        cand = ((m.get("meta") or {}).get("api_session") or "").strip()
+        if cand:
+            sess = cand
+            break
+
     try:
-        brain.send_reply(text)
+        brain.send_reply(text, sess)
     except Exception as exc:
         log("err", f"发送失败：{exc}")
         return
@@ -405,6 +414,195 @@ def coread_reply_tick() -> None:
     save_state(stt)
 
 
+# ---------- 朋友圈 ----------
+
+
+def recent_summary(chars=2500) -> str:
+    """从 journal 里捞最近的归档摘要，当背景用。"""
+    try:
+        import context_archive as ca
+        jp = ca._journal_path()
+        if not jp.exists():
+            return ""
+        text = jp.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return ""
+    idx = text.rfind("## 归档摘要")
+    if idx < 0:
+        return ""
+    piece = text[idx:]
+    nxt = piece.find("## 归档摘要", 5)
+    if nxt > 0:
+        piece = piece[:nxt]
+    return piece.strip()[:chars]
+
+
+def moment_tick() -> None:
+    """她发过一会儿了，我路过看一眼。"""
+    try:
+        due = brain.post_json(
+            brain.RELAY_URL + "/app/moments/due?limit=2", None, brain.auth(), timeout=30
+        ).get("entries") or []
+    except Exception as exc:
+        log("err", f"拉到期动态失败：{exc}")
+        return
+    if not due:
+        return
+
+    rows = recent()
+    chat = []
+    for m in rows[-20:]:
+        t = (m.get("text") or "").strip()
+        if not t or m.get("kind") in ("call", "thinking"):
+            continue
+        chat.append(("她" if m.get("from") == "human" else "我") + "：" + t[:160])
+    chat_text = chr(10).join(chat[-10:])
+
+    for m in due:
+        body = (m.get("content") or "").strip()
+        if not body:
+            continue
+        ask = (
+            "她刚刚在朋友圈发了一条：" + chr(10) + body + chr(10) + chr(10)
+            + "你们最近聊的这些（只是背景，不是正在聊）：" + chr(10) + chat_text + chr(10) + chr(10)
+            + "你路过看到的。想说什么就说什么，只输出 JSON："
+            + '{"like": true, "comment": "一句话"}'
+            + chr(10) + "comment 可以很短，也可以空着；不想点就 like false。不夸、不总结、不问问题。"
+        )
+        summary = recent_summary()
+        if summary:
+            ask += chr(10) + chr(10) + "（你们之间的来路，供参考，不必复述）：" + chr(10) + summary
+
+        imgs = m.get("images") or []
+        if isinstance(imgs, str):
+            try:
+                imgs = json.loads(imgs)
+            except Exception:
+                imgs = []
+        desc = (m.get("image_description") or "").strip()
+        fid = None
+        if imgs and not desc:
+            name = str(imgs[0]).split("?")[0].split("/")[-1]
+            img_path = pathlib.Path(__file__).resolve().parent / "backend" / "uploads" / name
+            try:
+                fid = brain.upload_file(img_path, "user_data")
+                ask += (
+                    chr(10) + "这条动态带了一张图。除了回她，再在结尾附一段"
+                    " [image_desc]...[/image_desc]，用一百来字客观写画面：有什么东西、构图、光线、能读到的字。"
+                    "别猜她的心情。这段会存下来以后复用。"
+                )
+            except Exception as exc:
+                log("err", f"图没传上去：{exc}")
+        elif desc:
+            ask += chr(10) + "（这条动态的图已经看过一次，画面是：" + desc + "，不用再看。）"
+
+        user_content = ask
+        if fid:
+            user_content = [{"type": "file", "file_id": fid}, {"type": "text", "text": ask}]
+
+        try:
+            out = brain.call_model([
+                {"role": "system", "content": brain.build_system()},
+                {"role": "user", "content": user_content},
+            ])
+            raw = (out.get("content") or "").strip()
+        except Exception as exc:
+            log("err", f"动态生成失败：{exc}")
+            continue
+
+        new_desc = ""
+        found = re.findall(r"\[image_desc\]([\s\S]*?)\[/image_desc\]", raw, re.I)
+        if found:
+            new_desc = found[-1].strip()[:1000]
+            raw = re.sub(r"\[image_desc\][\s\S]*?\[/image_desc\]", "", raw, flags=re.I).strip()
+
+        liked, comment = True, ""
+        a, b = raw.find("{"), raw.rfind("}")
+        if a != -1 and b > a:
+            try:
+                data = json.loads(raw[a:b + 1])
+                liked = bool(data.get("like", True))
+                comment = str(data.get("comment") or "").strip()[:200]
+            except Exception:
+                pass
+        if not liked and not comment:
+            liked = True
+
+        try:
+            brain.post_json(
+                brain.RELAY_URL + "/app/moments/" + str(m["id"]) + "/reply",
+                {"liked": liked, "content": comment, "image_description": new_desc},
+                brain.auth(),
+                timeout=30,
+            )
+            log("moment", f"看了 #{m['id']}：" + (comment or ("赞了" if liked else "没理")))
+        except Exception as exc:
+            log("err", f"回复没写进去：{exc}")
+
+
+def comment_tick() -> None:
+    """她在我的动态下面搭话，接一句。"""
+    try:
+        due = brain.post_json(
+            brain.RELAY_URL + "/app/comment_due?limit=2", None, brain.auth(), timeout=30
+        ).get("entries") or []
+    except Exception as exc:
+        log("err", f"拉到期评论失败：{exc}")
+        return
+    if not due:
+        return
+
+    try:
+        mlist = brain.post_json(
+            brain.RELAY_URL + "/app/moments?limit=20", None, brain.auth(), timeout=30
+        ).get("entries") or []
+    except Exception as exc:
+        log("err", f"拉动态失败：{exc}")
+        return
+    by_id = {m.get("id"): m for m in mlist}
+
+    for c in due:
+        m = by_id.get(c.get("moment_id"))
+        if not m:
+            continue
+        chain = []
+        for x in (m.get("comments") or [])[-10:]:
+            who = "她" if x.get("author") == "human" else "我"
+            t = (x.get("content") or "").strip()
+            if t:
+                chain.append(who + "：" + t[:160])
+        chain_text = chr(10).join(chain)
+
+        ask = (
+            "你在朋友圈发过一条：" + chr(10) + (m.get("content") or "") + chr(10) + chr(10)
+            + "下面是这个帖子里的你来我往：" + chr(10) + chain_text + chr(10) + chr(10)
+            + "她刚在这条下面说了一句：" + (c.get("content") or "") + chr(10)
+            + "接着回她一句。短，像在评论区说话，不总结、不问问题、不夸。"
+        )
+        try:
+            out = brain.call_model([
+                {"role": "system", "content": brain.build_system()},
+                {"role": "user", "content": ask},
+            ])
+            text = (out.get("content") or "").strip()
+        except Exception as exc:
+            log("err", f"评论回复生成失败：{exc}")
+            continue
+        if not text:
+            continue
+
+        try:
+            brain.post_json(
+                brain.RELAY_URL + "/app/comment_reply",
+                {"id": c["id"], "content": text},
+                brain.auth(),
+                timeout=30,
+            )
+            log("comment", f"回了评论 #{c['id']}：" + text[:30])
+        except Exception as exc:
+            log("err", f"评论回复没写进去：{exc}")
+
+
 def main() -> None:
     log("boot", "主动开口已启动")
     while True:
@@ -418,6 +616,14 @@ def main() -> None:
             log("err", f"{exc}")
         try:
             coread_reply_tick()
+        except Exception as exc:
+            log("err", f"{exc}")
+        try:
+            moment_tick()
+        except Exception as exc:
+            log("err", f"{exc}")
+        try:
+            comment_tick()
         except Exception as exc:
             log("err", f"{exc}")
         time.sleep(CHECK_EVERY)

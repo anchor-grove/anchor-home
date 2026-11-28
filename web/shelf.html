@@ -26,12 +26,19 @@
   .item .name{font-size:16.5px;letter-spacing:.02em;flex:1}
   .item .meta{font-family:var(--latin);font-size:12px;letter-spacing:.14em;color:var(--soft)}
   .empty{color:var(--soft);font-size:14px}
+  .up{display:inline-flex;align-items:center;padding:10px 18px;border:1px solid var(--line);
+      border-radius:999px;cursor:pointer;font-size:13.5px;color:var(--soft);transition:background .16s}
+  .up:hover{background:var(--hover)}
+  .upmsg{font-size:12.5px;color:var(--soft);margin:10px 0 22px;min-height:1.2em}
 </style>
 </head>
 <body>
 <main>
   <h1>Study room</h1>
   <p class="sub">翻开一本，它就看着同一页</p>
+  <label class="up" for="file">放一本 PDF 进来</label>
+  <input type="file" id="file" accept="application/pdf" hidden>
+  <div class="upmsg" id="upmsg"></div>
   <div id="list"></div>
 </main>
 <script>
@@ -42,6 +49,29 @@ try{
 }catch(e){}
 
 var listEl = document.getElementById('list');
+
+var fileEl = document.getElementById('file');
+var msgEl = document.getElementById('upmsg');
+fileEl.onchange = function(){
+  var f = fileEl.files && fileEl.files[0];
+  if(!f) return;
+  msgEl.textContent = '正在上传 ' + f.name + ' …';
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/upload-book?name=' + encodeURIComponent(f.name));
+  xhr.upload.onprogress = function(e){
+    if(e.lengthComputable) msgEl.textContent = '上传中 ' + Math.round(e.loaded / e.total * 100) + '%';
+  };
+  xhr.onload = function(){
+    if(xhr.status === 200){
+      msgEl.textContent = '好了，正在刷新';
+      setTimeout(function(){ location.reload(); }, 800);
+    } else {
+      msgEl.textContent = '没传上去：' + (xhr.responseText || xhr.status);
+    }
+  };
+  xhr.onerror = function(){ msgEl.textContent = '网络断了，再试一次'; };
+  xhr.send(f);
+};
 
 fetch('/api/books').then(function(r){ return r.json(); }).then(function(d){
   var books = d.books || [];

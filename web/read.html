@@ -114,7 +114,12 @@
       <canvas id="cv"></canvas>
       <div class="sel" id="sel"></div>
       <div class="actions" id="actions">
-        <input id="regionQ" placeholder="想问什么？">
+        <input id="regionQ" placeholder="想问什么？" autocomplete="off" list="quickQs">
+        <datalist id="quickQs">
+          <option value="这里翻译一下">
+          <option value="这里解释一下">
+          <option value="这里给一下答案">
+        </datalist>
         <button id="askRegion">问</button>
         <button id="cancelRegion">×</button>
       </div>
@@ -476,7 +481,7 @@ window.addEventListener('resize', function(){ if(doc){ draw(pageNo); } });
 (async function(){
   if(!book){ titleEl.textContent = '没有指定书'; return; }
   try{
-    doc = await pdfjsLib.getDocument('/pdf?book=' + encodeURIComponent(book)).promise;
+    doc = await pdfjsLib.getDocument('pdf?book=' + encodeURIComponent(book)).promise;
     pageNo = Math.max(1, Math.min(doc.numPages, pageNo));
     draw(pageNo);
   }catch(err){

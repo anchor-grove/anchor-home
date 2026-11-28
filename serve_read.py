@@ -261,6 +261,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
 
+        if u.path == "/api/upload-book":
+            q = urllib.parse.parse_qs(u.query)
+            name = (q.get("name") or [""])[0].strip()
+            length = int(self.headers.get("Content-Length") or 0)
+            if not name or not length:
+                self.send_json({"error": "需要文件名"}, 400)
+                return
+            if length > 100 * 1024 * 1024:
+                self.send_json({"error": "超过 100MB"}, 413)
+                return
+            safe = pathlib.Path(name).name
+            if not safe.lower().endswith(".pdf"):
+                safe += ".pdf"
+            folder = BOOKS / pathlib.Path(safe).stem
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / safe).write_bytes(self.rfile.read(length))
+            self.send_json({"ok": True, "book": folder.name})
+            return
+
         if u.path == "/api/prompts":
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b"{}"
