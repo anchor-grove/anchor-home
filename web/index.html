@@ -5852,6 +5852,20 @@ if (clipBtn && clipInput){
   clipInput.addEventListener("change", () => { const fs = Array.from(clipInput.files || []); clipInput.value = ""; handleFiles(fs); });
 }
 
+document.addEventListener("paste", function(e){
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  const pics = [];
+  for (const it of items){
+    if (it.kind === "file" && it.type && it.type.indexOf("image/") === 0){
+      const f = it.getAsFile();
+      if (f) pics.push(f);
+    }
+  }
+  if (!pics.length) return;
+  e.preventDefault();
+  handleFiles(pics);
+});
+
 /* ════════════ 登录 / 401 ════════════ */
 function handle401(){
   secret = null;
