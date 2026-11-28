@@ -2,7 +2,7 @@
    IMPORTANT: bump CACHE on every front-end change, or installed clients keep the
    old shell (the precached index.html won't refresh until the SW reinstalls). */
 const AI_NAME = "DeepAnchor";          // push-title fallback; keep in sync with index.html CONFIG.AI_NAME
-const CACHE = "companion-v4";
+const CACHE = "companion-v5";
 const PRECACHE = [
   "./index.html",
   "./chat-light.webp", "./chat-harbor.webp",
@@ -27,7 +27,8 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith("/relay/")) return;          // never intercept the API / SSE
+  if (url.pathname.startsWith("/relay/")) return;
+  if (url.pathname.startsWith("/api/")) return;          // prompts / memory: always network          // never intercept the API / SSE
 
   // 夜灯的样式每次都现取，不然改了颜色看不到
   if (url.pathname.endsWith("night.css")) {

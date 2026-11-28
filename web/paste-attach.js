@@ -13,7 +13,7 @@
     if (!el) {
       el = document.createElement("div");
       el.id = "__pend";
-      el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);" +
+      el.style.cssText = "position:fixed;left:0;right:0;margin:0 auto;" +
         "width:min(100vw, 941px);z-index:99;display:none;gap:8px;flex-wrap:nowrap;" +
         "padding:0 var(--side-pad, 16px) 8px;overflow-x:auto;overflow-y:hidden;" +
         "justify-content:flex-start;align-items:flex-end;" +

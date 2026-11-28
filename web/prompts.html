@@ -140,7 +140,7 @@ var fEnabled = document.getElementById('fEnabled');
 var fAlways = document.getElementById('fAlways');
 
 function load(){
-  fetch('/api/prompts').then(function(r){ return r.json(); }).then(function(d){
+  fetch('/api/prompts', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
     items = d.items || [];
     render();
   }).catch(function(){ listEl.innerHTML = '<div class="empty">读不到，服务可能没开。</div>'; });

@@ -188,6 +188,9 @@ def init_moments() -> None:
         conn.commit()
 
 
+CURRENT_SESSION = {"id": ""}
+
+
 def save_message(direction: str, kind: str, text: str, meta: dict) -> dict:
     ts = meta.get("ts") or now_iso()
     with db() as conn:
@@ -486,7 +489,10 @@ async def handle_stream_delta(kind: str, body: dict) -> dict:
     stream_drafts.pop(key, None)
     if not text:
         return {"ok": True, "stream_id": stream_id, "saved": False}
-    msg = save_message("out", base_kind, text, dict(draft.get("meta") or {}))
+    _dmeta = dict(draft.get("meta") or {})
+    if not _dmeta.get("api_session"):
+        _dmeta["api_session"] = CURRENT_SESSION.get("id") or ""
+    msg = save_message("out", base_kind, text, _dmeta)
     await broadcast(app_subs, {"type": "typing", "active": False})
     await broadcast(app_subs, app_payload(msg))
     if base_kind == "reply" and not app_subs:
@@ -741,6 +747,8 @@ async def channel_out(request: Request):
         return {"id": target_id, "reactions": reactions}
     text = body.get("text", "")
     meta = {k: v for k, v in body.items() if k not in ("type", "text")}
+    if not meta.get("api_session"):
+        meta["api_session"] = CURRENT_SESSION.get("id") or ""
     msg = save_message("out", kind, text, meta)
     # the AI replied — clear the typing state
     await broadcast(app_subs, {"type": "typing", "active": False})
@@ -770,6 +778,7 @@ async def app_send(request: Request):
     meta = {"user": "human", "attachments": attachments}
     if api_session:
         meta["api_session"] = api_session
+    CURRENT_SESSION["id"] = api_session
     msg = save_message("in", "user", text, meta)
     # Route to exactly one AI body. "desktop" keeps the Claude Code channel;
     # "loop" calls the optional server-side API loop.
