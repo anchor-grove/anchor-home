@@ -1865,6 +1865,62 @@
   .peerpill{ padding:0 6px !important; }
   .peerpill .name{ font-size:15px !important; }
 }
+  .bubble .txt pre.code-block{
+    display: block; margin: 8px 0; padding: 10px 12px; border-radius: 10px;
+    background: rgba(30,42,56,.07); border: 1px solid rgba(127,127,127,.16);
+    overflow-x: auto; white-space: pre; text-align: left;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.62;
+    -webkit-user-select: text !important; user-select: text !important;
+    -webkit-touch-callout: default !important;
+  }
+  .bubble .txt pre.code-block code{
+    background: transparent; padding: 0; border-radius: 0;
+    font-size: inherit; line-height: inherit;
+    -webkit-user-select: text !important; user-select: text !important;
+  }
+  @media (hover: hover) and (pointer: fine){
+    #scroll .bubble .txt{ -webkit-user-select: text !important; user-select: text !important; }
+  }
+  .bubble .txt .code-card{
+    margin: 8px 0; border-radius: 12px; overflow: hidden;
+    background: rgba(127,127,127,.10);
+    border: 1px solid rgba(127,127,127,.20);
+    -webkit-user-select: none !important; user-select: none !important;
+  }
+  .bubble .txt .code-head{
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 6px 10px;
+    border-bottom: 1px solid rgba(127,127,127,.18);
+    background: rgba(127,127,127,.07);
+    font-size: 11.5px; line-height: 1;
+  }
+  .bubble .txt .code-lang{
+    opacity: .62; letter-spacing: .04em;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .bubble .txt .code-acts{ display: inline-flex; gap: 12px; }
+  .bubble .txt .code-btn{
+    border: 0; background: transparent; padding: 0; margin: 0;
+    color: inherit; opacity: .6; font: inherit; font-size: 11.5px; cursor: pointer;
+  }
+  .bubble .txt .code-btn:active{ opacity: 1; }
+  .bubble .txt pre.code-block{
+    display: block; margin: 0; padding: 10px 12px;
+    border: 0; border-radius: 0; background: transparent;
+    overflow-x: auto; white-space: pre; text-align: left;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.62;
+    -webkit-user-select: text !important; user-select: text !important;
+    -webkit-touch-callout: default !important;
+  }
+  .bubble .txt pre.code-block code{
+    background: transparent; padding: 0; border-radius: 0;
+    font-size: inherit; line-height: inherit; color: inherit;
+  }
+  .bubble .txt ::selection{ background: rgba(120,140,160,.28); }
+  .bubble .txt::selection,
+  .bubble .txt *::selection{ background: rgba(120,140,160,.30); color: inherit; }
 </style>
 <link rel="stylesheet" href="night.css">
 </head>
@@ -4251,10 +4307,17 @@ function escapeHtml(s){
 }
 function renderText(t){
   let s = escapeHtml(t);
-  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  const blocks = [];
+  s = s.replace(/```([a-zA-Z0-9#+\-_]*)\r?\n([\s\S]*?)```/g, function(_, lang, body){
+    const id = blocks.length;
+    blocks.push('<div class="code-card"><div class="code-head"><span class="code-lang">' + (lang || "text") + '</span><span class="code-acts"><button type="button" class="code-btn code-dl">下载</button><button type="button" class="code-btn code-cp">复制</button></span></div><pre class="code-block"><code>' + body.replace(/\r?\n$/, "") + '</code></pre></div>');
+    return "\u0000B" + id + "\u0000";
+  });
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   s = s.replace(/\n/g, "<br>");
+  s = s.replace(/\u0000B(\d+)\u0000/g, function(_, i){ return blocks[+i]; });
   return s;
 }
 function attImgError(img){
@@ -6292,5 +6355,49 @@ window.__delSession = async function(id){
 
 </script>
 <script src="paste-attach.js"></script>
+<script>
+(function(){
+  function fb(text){
+    try{
+      var ta=document.createElement("textarea");
+      ta.value=text; ta.style.position="fixed"; ta.style.top="-1000px";
+      document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+      showToast("已复制");
+    }catch(_){ showToast("复制失败"); }
+  }
+  document.addEventListener("click", function(e){
+    var t=e.target;
+    var btn=t&&t.closest?t.closest(".code-btn"):null;
+    if(btn){
+      var card=btn.closest(".code-card");
+      var code=card?card.querySelector("code"):null;
+      var text=code?code.textContent:"";
+      e.preventDefault(); e.stopPropagation();
+      if(btn.classList.contains("code-cp")){
+        if(navigator.clipboard&&navigator.clipboard.writeText){
+          navigator.clipboard.writeText(text).then(function(){showToast("已复制");}).catch(function(){fb(text);});
+        }else fb(text);
+      }else{
+        var lang=card.querySelector(".code-lang");
+        var blob=new Blob([text],{type:"text/plain"});
+        var a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);
+        a.download="code."+((lang&&lang.textContent)||"txt").trim();
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      return;
+    }
+  }, true);
+  document.addEventListener("mousedown", function(e){
+    var sel=window.getSelection&&window.getSelection();
+    if(!sel||sel.isCollapsed||!sel.rangeCount) return;
+    var r=sel.getRangeAt(0).getBoundingClientRect();
+    if(e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-2&&e.clientY<=r.bottom+2) return;
+    var t=e.target&&e.target.closest?e.target.closest(".bubble .txt"):null;
+    if(!t) sel.removeAllRanges();
+  }, true);
+})();
+</script>
 </body>
 </html>
