@@ -6142,7 +6142,7 @@ init();
 
 <script>
 (function(){
-  var KEY='companion_model', API='http://127.0.0.1:8092/model';
+  var KEY='companion_model', API='/settings/model';
   var seg=document.getElementById('modelSeg');
   if(!seg) return;
   function mark(name){
@@ -6167,7 +6167,7 @@ init();
 
 <script>
 (function(){
-  var API='http://127.0.0.1:8092';
+  var API='/settings';
   var seg=document.getElementById('dahomeSeg');
   if(!seg) return;
   function paint(st){
@@ -6211,7 +6211,7 @@ init();
 <script>
 /* 收藏：读抬起的那条气泡，存到记忆库那边 */
 (function(){
-  var API = 'http://127.0.0.1:8092';
+  var API = '/settings';
   document.addEventListener('click', function(e){
     var el = e.target;
     while (el && el !== document.body){

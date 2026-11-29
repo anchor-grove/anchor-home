@@ -490,7 +490,7 @@ async def handle_stream_delta(kind: str, body: dict) -> dict:
             "text": chunk,
             "done": False,
             "ts": draft["ts"],
-            "api_session": draft["meta"].get("api_session") or "",
+            "api_session": draft["meta"].get("api_session") or CURRENT_SESSION.get("id") or "",
         })
         return {"ok": True, "stream_id": stream_id, "draft": True}
 

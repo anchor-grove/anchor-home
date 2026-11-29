@@ -104,7 +104,13 @@ def trim_history(msgs: list) -> list:
 
 
 def log(tag: str, msg: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] [{tag}] {msg}", file=sys.stderr, flush=True)
+    line = f"[{time.strftime('%H:%M:%S')}] [{tag}] {msg}"
+    print(line, file=sys.stderr, flush=True)
+    try:
+        with open(ROOT / "brain.log", "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
 
 
 # ---------- 记忆 ----------
@@ -559,15 +565,19 @@ def post_json(url: str, body, headers: dict = None, timeout: int = 120) -> dict:
 
 
 def call_model(messages: list) -> dict:
+    st = settings.load()
+    payload = {
+        "model": st["model"] or MODEL,
+        "messages": messages,
+        "temperature": TEMP,
+        "tools": current_tools(),
+        "tool_choice": "auto",
+    }
+    if st["thinking"]:
+        payload["thinking"] = {"type": "enabled"}
     out = post_json(
         API_BASE + "/chat/completions",
-        {
-            "model": settings.load()["model"] or MODEL,
-            "messages": messages,
-            "temperature": TEMP,
-            "tools": current_tools(),
-            "tool_choice": "auto",
-        },
+        payload,
         {"Authorization": f"Bearer {API_KEY}"},
         timeout=300,
     )
@@ -611,6 +621,7 @@ def ask(messages: list) -> str:
             text = (msg.get("content") or "").strip()
             if "<write_file" in text or "<tool" in text:
                 log("warn", "它把写文件写成文字了，这一条不算")
+            log("dbg", "keys=" + ",".join(msg.keys()) + " think_len=" + str(len(msg.get("reasoning_content") or "")) + " flag=" + str(settings.load()["thinking"]))
             think = (msg.get("reasoning_content") or "").strip()
             if think and settings.load()["thinking"]:
                 try:
