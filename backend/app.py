@@ -812,6 +812,14 @@ async def app_upload(request: Request, name: str = "file"):
     return save_upload_bytes(data, name, mime, "att")
 
 
+@app.get("/.well-known/assetlinks.json")
+async def assetlinks():
+    return Response(
+        content='[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.anchorlin.twa","sha256_cert_fingerprints":["42:2E:DB:63:D5:01:05:67:46:06:0B:59:6F:4D:1B:DC:6E:5F:47:4C:F4:E0:56:DC:1C:95:CA:9C:30:52:B6:68"]}}]',
+        media_type="application/json",
+    )
+
+
 @app.get("/uploads/{name}")
 async def uploads(request: Request, name: str):
     check_auth(request)
