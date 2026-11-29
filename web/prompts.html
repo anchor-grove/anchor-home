@@ -60,6 +60,11 @@
   .btn.danger{color:#b4595f;border-color:rgba(180,89,95,.4)}
   .moon{position:fixed;top:16px;right:18px;z-index:10;width:36px;height:36px;border-radius:50%;
         border:1px solid var(--line);background:var(--bg);color:var(--soft);cursor:pointer;font-size:15px}
+/* --press-fade 按下淡一下，不要系统那块蓝 */
+*{-webkit-tap-highlight-color:transparent}
+button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:opacity .16s ease}
+button:active,a:active,.item:active,.tab:active,.back:active,.fav:active,.book:active,.pick:active,.like:active,.del:active{opacity:.55;transition-duration:.05s}
+@media (prefers-reduced-motion: reduce){button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:none}}
 </style>
 </head>
 <body>

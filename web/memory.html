@@ -73,6 +73,11 @@
          padding:2px 4px;cursor:pointer;flex:none;transition:transform .15s ease}
   .heart:active{transform:scale(.86)}
   .empty{color:var(--soft);text-align:center;padding:48px 0;font-family:var(--serif);font-size:15px}
+/* --press-fade 按下淡一下，不要系统那块蓝 */
+*{-webkit-tap-highlight-color:transparent}
+button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:opacity .16s ease}
+button:active,a:active,.item:active,.tab:active,.back:active,.fav:active,.book:active,.pick:active,.like:active,.del:active{opacity:.55;transition-duration:.05s}
+@media (prefers-reduced-motion: reduce){button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:none}}
 </style>
 </head>
 <body>

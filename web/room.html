@@ -48,6 +48,11 @@
          background:rgba(0,0,0,.72);color:#fff;font-size:13px;padding:9px 16px;border-radius:999px;
          opacity:0;transition:opacity .2s ease;pointer-events:none}
   .toast.show{opacity:1}
+/* --press-fade 按下淡一下，不要系统那块蓝 */
+*{-webkit-tap-highlight-color:transparent}
+button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:opacity .16s ease}
+button:active,a:active,.item:active,.tab:active,.back:active,.fav:active,.book:active,.pick:active,.like:active,.del:active{opacity:.55;transition-duration:.05s}
+@media (prefers-reduced-motion: reduce){button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:none}}
 </style>
 </head>
 <body>

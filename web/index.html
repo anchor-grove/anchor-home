@@ -1921,6 +1921,11 @@
   .bubble .txt ::selection{ background: rgba(120,140,160,.28); }
   .bubble .txt::selection,
   .bubble .txt *::selection{ background: rgba(120,140,160,.30); color: inherit; }
+/* --press-fade 按下淡一下，不要系统那块蓝 */
+*{-webkit-tap-highlight-color:transparent}
+button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:opacity .16s ease}
+button:active,a:active,.item:active,.tab:active,.back:active,.fav:active,.book:active,.pick:active,.like:active,.del:active{opacity:.55;transition-duration:.05s}
+@media (prefers-reduced-motion: reduce){button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:none}}
 </style>
 <link rel="stylesheet" href="night.css">
 </head>

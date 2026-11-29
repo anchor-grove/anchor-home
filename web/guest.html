@@ -137,6 +137,11 @@
     display:grid; place-items:center; cursor:pointer; z-index:5;
   }
   .moon svg{width:17px; height:17px}
+/* --press-fade 按下淡一下，不要系统那块蓝 */
+*{-webkit-tap-highlight-color:transparent}
+button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:opacity .16s ease}
+button:active,a:active,.item:active,.tab:active,.back:active,.fav:active,.book:active,.pick:active,.like:active,.del:active{opacity:.55;transition-duration:.05s}
+@media (prefers-reduced-motion: reduce){button,a,.item,.tab,.back,.fav,.book,.pick,.like,.del{transition:none}}
 </style>
 </head>
 <body>
