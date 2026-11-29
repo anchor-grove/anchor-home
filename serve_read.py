@@ -3,6 +3,7 @@
 import base64
 import http.server
 import json
+import os
 import pathlib
 import socketserver
 import threading
@@ -17,6 +18,7 @@ PORT = 8094
 READS = ROOT / "reads.json"
 NOTES = ROOT / "notes.json"
 PROMPTS = ROOT / "prompt_items.json"
+MEM = pathlib.Path(os.environ.get("MEMORY_DIR", str(ROOT / "memory")))
 
 
 def find_pdf(book: str):
@@ -220,6 +222,55 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
+
+        if u.path == "/api/memory/list":
+            files = []
+            if MEM.exists():
+                for fp in sorted(MEM.rglob("*.md")):
+                    files.append({"name": fp.relative_to(MEM).as_posix(), "size": fp.stat().st_size})
+            self.send_json(files)
+            return
+
+        if u.path == "/api/memory/read":
+            name = (q.get("name") or [""])[0]
+            try:
+                fp = (MEM / name).resolve()
+                fp.relative_to(MEM.resolve())
+                text = fp.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                text = ""
+            raw = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if u.path == "/api/memory/search":
+            key = (q.get("q") or [""])[0].strip()
+            hits = []
+            if key and MEM.exists():
+                for fp in sorted(MEM.rglob("*.md")):
+                    try:
+                        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+                    except Exception:
+                        continue
+                    for i, ln in enumerate(lines, 1):
+                        if key in ln:
+                            hits.append({"file": fp.relative_to(MEM).as_posix(), "line": i, "text": ln.strip()[:200]})
+                            if len(hits) >= 60:
+                                break
+                    if len(hits) >= 60:
+                        break
+            self.send_json(hits)
+            return
+
+        if u.path == "/api/fav/list":
+            data = load_json(ROOT / "favorites.json")
+            items = data if isinstance(data, list) else (data.get("items") or [])
+            self.send_json(items)
+            return
 
         if u.path == "/api/prompts":
             self.send_json({"items": (load_json(PROMPTS).get("items") or [])})
