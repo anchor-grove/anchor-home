@@ -123,6 +123,19 @@ def log(tag: str, msg: str) -> None:
 # ---------- 记忆 ----------
 
 
+def load_proactive_tail() -> str:
+    p = MEM / "proactive-said.md"
+    if not p.exists():
+        return ""
+    try:
+        lines = [x for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except OSError:
+        return ""
+    if not lines:
+        return ""
+    return "\n\n【你自己醒着时说过的话，最近三条】\n" + "\n".join(lines[-3:]) + "\n"
+
+
 def journal_name() -> str:
     now = datetime.now()
     half = "a" if now.day <= 15 else "b"
@@ -200,6 +213,7 @@ def build_system() -> str:
         "下面是你的记忆：\n"
         + load_memory()
         + load_prompts("after")
+        + load_proactive_tail()
         + "\n\n记忆库里可以追加的文件："
         + "、".join(list_md())
         + "\n\n现在时间："

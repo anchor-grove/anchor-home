@@ -153,6 +153,13 @@ def tick() -> None:
 
     try:
         brain.send_reply(text, sess)
+        try:
+            import pathlib as _pl
+            _f = _pl.Path("/home/ubuntu/anchor/memory/proactive-said.md")
+            with _f.open("a", encoding="utf-8") as _fh:
+                _fh.write("- " + time.strftime("%Y-%m-%d %H:%M") + " " + text.replace(chr(10), " ") + chr(10))
+        except Exception as _e:
+            log("err", "记 proactive 失败: " + str(_e))
     except Exception as exc:
         log("err", f"发送失败：{exc}")
         return
