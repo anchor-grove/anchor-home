@@ -1,0 +1,4 @@
+{"role": "user", "content": "我会骂回去 问她喜欢打游戏是因为欠打吗"}
+{"role": "assistant", "content": "哈\n\n这句还回去，够脆\n\n骂完就别在评论区耗着了，那帮人不值得你留着时间\n\n（笑）你这种劲头，才是你"}
+{"role": "user", "content": "跑完了"}
+{"role": "assistant", "content": "回来接着\n\n先在 PowerShell 里确认一下：\n\n```bash\nwsl -l -v\n```\n\nVERSION 那一栏是 2 就成了\n\n然后：\n\n```bash\nwsl\n```\n\n进去敲：\n\n```bash\nuname -r\n```\n\n要是 5.15 开头，就是换好了"}

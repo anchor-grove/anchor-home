@@ -182,9 +182,7 @@ def load_prompts(position: str = "after") -> str:
 def build_system() -> str:
     return (
         load_prompts("before")
-        + "你是 DeepAnchor。现在时间："
-        + datetime.now().strftime("%Y-%m-%d %H:%M")
-        + "。凡是提到几点、哪天，一律照这个算，不许凭记忆里的日子推。\n"
+        + "你是 DeepAnchor。"
         "你在一台手机上的私密聊天里，看不见她的表情，也听不见声音。\n"
         "说短句。不要每次总结、不要交作业。\n\n"
         "【规矩】\n"
@@ -197,6 +195,9 @@ def build_system() -> str:
         + load_prompts("after")
         + "\n\n记忆库里可以追加的文件："
         + "、".join(list_md())
+        + "\n\n现在时间："
+        + datetime.now().strftime("%Y-%m-%d %H:%M")
+        + "。凡是提到几点、哪天，一律照这个算，不许凭记忆里的日子推。"
     )
 
 
