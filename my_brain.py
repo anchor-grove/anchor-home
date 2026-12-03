@@ -90,6 +90,13 @@ def trim_history(msgs: list) -> list:
             break
     if not hit:
         return msgs
+    keep, t2, c2 = int(MAX_CTX_TOKENS * 0.6), 0, len(msgs)
+    for _j in range(len(msgs) - 1, -1, -1):
+        t2 += len(json.dumps(msgs[_j], ensure_ascii=False)) // 3
+        if t2 > keep:
+            c2 = _j + 1
+            break
+    cut = max(cut, c2)
     while cut < len(msgs) and msgs[cut].get("role") != "user":
         cut += 1
     if cut:
@@ -196,7 +203,7 @@ def build_system() -> str:
         + "\n\n记忆库里可以追加的文件："
         + "、".join(list_md())
         + "\n\n现在时间："
-        + datetime.now().strftime("%Y-%m-%d %H:%M")
+        + datetime.now().strftime("%Y-%m-%d")
         + "。凡是提到几点、哪天，一律照这个算，不许凭记忆里的日子推。"
     )
 
@@ -574,6 +581,8 @@ def call_model(messages: list) -> dict:
         "tools": current_tools(),
         "tool_choice": "auto",
     }
+    import json as _j, hashlib as _h
+    print('[hash] prefix', _h.md5(_j.dumps({'s':payload['messages'][0],'t':payload.get('tools'),'m':payload['model']},ensure_ascii=False,sort_keys=True).encode()).hexdigest(), 'tools', len(payload.get('tools') or []))
     if st["thinking"]:
         payload["thinking"] = {"type": "enabled"}
     out = post_json(
@@ -762,7 +771,11 @@ def handle(msg: dict) -> None:
     content = build_user_content(text, atts)
     convo.append({"role": "user", "content": text or "（发了附件）"})
     messages = [{"role": "system", "content": build_system()}] + convo[:-1]
-    messages.append({"role": "user", "content": content})
+    stamp = "（现在 " + datetime.now().strftime("%Y-%m-%d %H:%M") + "） "
+    if isinstance(content, list):
+        messages.append({"role": "user", "content": [{"type": "text", "text": stamp}] + content})
+    else:
+        messages.append({"role": "user", "content": stamp + content})
 
     try:
         reply = ask(messages)
