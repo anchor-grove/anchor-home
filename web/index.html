@@ -5453,7 +5453,7 @@ function onMessage(m){
   if (!msgInActiveSession(m)) return;
   removeStreamDraftForMessage(m, { render:false });
   if (m.from === "ai" && m.kind !== "thinking") hideTyping();
-  if (m.from === "ai" && m.mood === "hot") setWhaleState("error");
+  if (m.from === "ai" && (m.mood === "hot" || (m.meta && m.meta.mood === "hot"))) setWhaleState("error");
   const key = msgKey(m.id);
   const stick = nearBottom();
   if (seen.has(key)){
