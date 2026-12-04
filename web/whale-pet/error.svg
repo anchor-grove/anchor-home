@@ -34,4 +34,4 @@
 <stop offset="1"/>
 </linearGradient>
 </defs>
-</svg>
+<g id="blush"><radialGradient id="bg1"><stop offset="0" stop-color="#FF5C7E" stop-opacity="0.92"/><stop offset="0.55" stop-color="#FF7A96" stop-opacity="0.6"/><stop offset="1" stop-color="#FF8FA3" stop-opacity="0"/></radialGradient><ellipse cx="65" cy="52" rx="11" ry="6.5" fill="url(#bg1)"/></g></svg>

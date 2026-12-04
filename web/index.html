@@ -4086,7 +4086,7 @@ function openStream(){
   } else {
     es = new EventSource(`${API_BASE}/app/stream?token=${encodeURIComponent(secret)}`);
   }
-  es.onopen = () => { connected = true; markStreamEvent(); setConn("online"); backfill(); };
+  es.onopen = () => { connected = true; markStreamEvent(); setConn("online"); setWhaleState("waiting"); whaleIdleReset(); backfill(); };
   es.onmessage = (e) => {
     markStreamEvent();
     try{ onMessage(JSON.parse(e.data)); }catch(err){ /* ignore non-JSON frames */ }
@@ -5376,8 +5376,24 @@ function applyStreamDelta(ev){
   if (!stick && kind === "reply") showNewMsgPill();
 }
 
+const WHALE_STATES = ["icon","working","waiting","resting","sleeping","celebrate"];
+let whaleIdleTimer = null;
+function whaleIdleReset(){
+  if (whaleIdleTimer) clearTimeout(whaleIdleTimer);
+  whaleIdleTimer = setTimeout(() => { if (!typingActive) setWhaleState("resting"); }, 40*60*1000);
+}
+function setWhaleState(state){
+  const img = document.querySelector(".composer .whale-pet");
+  if (!img) return;
+  const src = "whale-pet/" + state + ".svg";
+  if (img.getAttribute("src") === src) return;
+  img.setAttribute("src", src);
+}
+
 function showTyping(){
   typingActive = true;
+  setWhaleState("working");
+  whaleIdleReset();
   renderStatus();
   if (window.VoiceCall && window.VoiceCall.isOpen()) window.VoiceCall.peerTyping(true);
   if (typingTimer) clearTimeout(typingTimer);
@@ -5385,6 +5401,7 @@ function showTyping(){
 }
 function hideTyping(){
   typingActive = false;
+  setWhaleState("waiting");
   renderStatus();
   if (window.VoiceCall && window.VoiceCall.isOpen()) window.VoiceCall.peerTyping(false);
   if (typingTimer){ clearTimeout(typingTimer); typingTimer = null; }
