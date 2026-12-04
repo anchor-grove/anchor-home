@@ -5377,10 +5377,13 @@ function applyStreamDelta(ev){
 }
 
 const WHALE_STATES = ["icon","working","waiting","resting","sleeping","celebrate"];
-let whaleIdleTimer = null;
+let whaleIdleTimers = [];
 function whaleIdleReset(){
-  if (whaleIdleTimer) clearTimeout(whaleIdleTimer);
-  whaleIdleTimer = setTimeout(() => { if (!typingActive) setWhaleState("resting"); }, 40*60*1000);
+  whaleIdleTimers.forEach(clearTimeout);
+  whaleIdleTimers = [
+    setTimeout(() => { if (!typingActive) setWhaleState("resting"); }, 40*60*1000),
+    setTimeout(() => { if (!typingActive) setWhaleState("sleeping"); }, 120*60*1000),
+  ];
 }
 function setWhaleState(state){
   const img = document.querySelector(".composer .whale-pet");
@@ -5450,6 +5453,7 @@ function onMessage(m){
   if (!msgInActiveSession(m)) return;
   removeStreamDraftForMessage(m, { render:false });
   if (m.from === "ai" && m.kind !== "thinking") hideTyping();
+  if (m.from === "ai" && m.mood === "hot") setWhaleState("error");
   const key = msgKey(m.id);
   const stick = nearBottom();
   if (seen.has(key)){
@@ -5838,6 +5842,7 @@ function triggerSendPress(){
 async function doSend(){
   const text = inputEl.value.trim();
   if (!text) return;
+  whaleIdleReset();
   triggerSendPress();            // 发送键:轻按回弹的小反馈
   ensureAudio();                 // 手势内解锁/预热音频
   inputEl.value = "";

@@ -769,8 +769,18 @@ def post_moment(content: str, image_prompt: str = "", context_note: str = "") ->
     return "发好了" + ("，配了一张图" if images else "")
 
 
+HOT_TAGS = ("[[hot]]", "[[blush]]")
+
+
 def send_reply(text: str, session: str = "") -> None:
+    mood = ""
+    for tag in HOT_TAGS:
+        if tag in text:
+            text = text.replace(tag, "").rstrip()
+            mood = "hot"
     body = {"type": "reply", "chat_id": "me", "text": text}
+    if mood:
+        body["mood"] = mood
     if session:
         body["api_session"] = session
     out = post_json(RELAY_URL + "/channel/out", body, auth(), 30)
