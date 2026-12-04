@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="margin:0;background:#0f1420;color:#cfd8e8;font:13px system-ui;padding:20px">
+<div id="row" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center"></div>
+<script>
+const states=['icon','working','waiting','celebrate','error','resting','sleeping'];
+const row=document.getElementById('row');
+for(const s of states){
+  const d=document.createElement('div');
+  d.style.textAlign='center';
+  const img=new Image(); img.src=s+'.svg'; img.width=120;
+  d.appendChild(img);
+  const t=document.createElement('div'); t.textContent=s; t.style.marginTop='6px';
+  d.appendChild(t); row.appendChild(d);
+}
+</script>
+</body>
