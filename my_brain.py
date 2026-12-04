@@ -606,6 +606,9 @@ def call_model(messages: list, max_tokens: int = 0, keep_alive: bool = False) ->
         {"Authorization": f"Bearer {API_KEY}"},
         timeout=300,
     )
+    fr = out["choices"][0].get("finish_reason")
+    if fr and fr != "stop":
+        log("cut", f"finish_reason={fr}")
     u = out.get("usage") or {}
     if u:
         hit = u.get("prompt_cache_hit_tokens", 0)
@@ -645,7 +648,7 @@ def run_tool(tc: dict) -> str:
 
 def ask(messages: list) -> str:
     for _ in range(6):
-        msg = call_model(messages)
+        msg = call_model(messages, max_tokens=8192)
         calls = msg.get("tool_calls") or []
         if not calls:
             text = (msg.get("content") or "").strip()
