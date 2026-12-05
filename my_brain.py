@@ -584,7 +584,7 @@ def post_json(url: str, body, headers: dict = None, timeout: int = 120) -> dict:
     return json.loads(raw) if raw else {}
 
 
-def call_model(messages: list, max_tokens: int = 0, keep_alive: bool = False) -> dict:
+def call_model(messages: list, max_tokens: int = 0, keep_alive: bool = False, no_think: bool = False) -> dict:
     st = settings.load()
     payload = {
         "model": st["model"] or MODEL,
@@ -598,7 +598,7 @@ def call_model(messages: list, max_tokens: int = 0, keep_alive: bool = False) ->
     if keep_alive:
         payload.pop("tools", None)
         payload.pop("tool_choice", None)
-    if st["thinking"]:
+    if st["thinking"] and not no_think:
         payload["thinking"] = {"type": "enabled"}
     out = post_json(
         API_BASE + "/chat/completions",
@@ -614,7 +614,9 @@ def call_model(messages: list, max_tokens: int = 0, keep_alive: bool = False) ->
         hit = u.get("prompt_cache_hit_tokens", 0)
         miss = u.get("prompt_cache_miss_tokens", 0)
         log("cache", f"hit={hit} miss={miss} in={u.get('prompt_tokens')} out={u.get('completion_tokens')} keep={keep_alive}")
-    return out["choices"][0]["message"]
+    m = out["choices"][0]["message"]
+    m["_finish_reason"] = fr or "stop"
+    return m
 
 
 def run_tool(tc: dict) -> str:
@@ -652,6 +654,16 @@ def ask(messages: list) -> str:
         calls = msg.get("tool_calls") or []
         if not calls:
             text = (msg.get("content") or "").strip()
+            if not text or msg.get("_finish_reason") == "length":
+                log("warn", "正文空或截断 finish=" + str(msg.get("_finish_reason")) + "，关思考重试")
+                msg = call_model(messages, max_tokens=8192, no_think=True)
+                text = (msg.get("content") or "").strip()
+                calls = msg.get("tool_calls") or []
+                if calls:
+                    messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+                    for tc in calls:
+                        messages.append({"role": "tool", "tool_call_id": tc.get("id"), "content": run_tool(tc)})
+                    continue
             if "<write_file" in text or "<tool" in text:
                 log("warn", "它把写文件写成文字了，这一条不算")
             log("dbg", "keys=" + ",".join(msg.keys()) + " think_len=" + str(len(msg.get("reasoning_content") or "")) + " flag=" + str(settings.load()["thinking"]))
@@ -788,9 +800,10 @@ def send_reply(text: str, session: str = "") -> None:
 
 def sweep_archive() -> None:
     try:
-        from context_archive import pending, summarize
+        from context_archive import pending, summarize, prune_summaries
         for p in pending():
             summarize(p)
+        prune_summaries()
     except Exception as exc:
         log("err", f"摘要失败：{exc}")
 
@@ -808,6 +821,7 @@ def handle(msg: dict) -> None:
 
     try:
         reply = ask(messages)
+        log("len", f"reply={len(reply)}")
     except Exception as exc:
         log("err", f"生成失败：{exc}")
         return

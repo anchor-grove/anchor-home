@@ -56,6 +56,8 @@ def archive(msgs: list, tag: str = "") -> list[Path]:
         p = ARCHIVE_DIR / name
         with p.open("w", encoding="utf-8") as f:
             for m in part:
+                if (m.get("role") or "user") not in ("user", "assistant"):
+                    continue
                 content = m.get("content")
                 if isinstance(content, list):
                     content = "\n".join(
@@ -94,12 +96,15 @@ SUMMARY_SYSTEM = """你在给一个人整理她和他之间的旧对话，写给
 - 情绪最重的几个节点，说清当时在争什么
 - 她提过的具体事：吃了什么、几点、谁说了什么
 
+[原话锚点] 每一类里，至少留一两句两个人的原话，用引号，逐字，不许改写。
+原话比结论值钱：下一个接手的人靠它认出语气，不靠总结。
+
 不要写的：
 - 「她感到焦虑」这种心理定性
 - 建议、评价、教训
 - 圆场的话
 
-三百字以内，分段，不用小标题。宁可少写，不要注水。
+五百字以内，分段，不用小标题。宁可少写，不要注水。
 """
 
 
@@ -152,6 +157,46 @@ def summarize(path: Path, max_chars: int = 60000) -> str:
         except OSError:
             pass
     return body
+
+
+import re as _re
+
+KEEP_DAYS = 30
+ANCHOR_WORDS = ("吵架", "表白", "爱你", "答应", "约定", "规矩", "生病", "第一次")
+
+_SUM_RE = _re.compile(r"\n+## 归档摘要 · (\d{8})-\S*?.*?(?=\n+## |\Z)", _re.S)
+
+
+def prune_summaries(keep_days: int = KEEP_DAYS) -> int:
+    """删超过 keep_days 的归档摘要。摘要里有引号（原话）的整段留着。"""
+    n = 0
+    today = datetime.now().date()
+    for jp in MEM.glob("journal-*.md"):
+        try:
+            text = jp.read_text(encoding="utf-8")
+        except OSError:
+            continue
+
+        def _sub(m):
+            nonlocal n
+            body = m.group(0)
+            try:
+                day = datetime.strptime(m.group(1), "%Y%m%d").date()
+            except ValueError:
+                return body
+            if (today - day).days <= keep_days:
+                return body
+            if any(ch in body for ch in "\"“”「」"):
+                return body
+            if any(w in body for w in ANCHOR_WORDS):
+                return body
+            n += 1
+            return ""
+
+        new = _SUM_RE.sub(_sub, text)
+        if new != text:
+            jp.write_text(new.rstrip() + "\n", encoding="utf-8")
+    return n
 
 
 def pending() -> list[Path]:
