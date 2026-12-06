@@ -448,7 +448,11 @@ def append_memory(name: str, content: str) -> str:
     with p.open("a", encoding="utf-8") as f:
         f.write("\n\n" + content.strip() + "\n")
     log("mem", f"追加到 {name}（{len(content)} 字）")
-    return f"已追加到 {name}"
+    return (
+        f"已追加到 {name}。原话已经写进去了。"
+        "现在你自己补一行：这条以后该记住的是什么，用“> 我记住的是：”开头，"
+        "单独一行，不许改原话，不许重写，写完就停。"
+    )
 
 
 def search_memory(query: str, limit: int = 8) -> str:
@@ -648,6 +652,27 @@ def run_tool(tc: dict) -> str:
     return f"没有这个工具：{fn}"
 
 
+_FAKE_RE = None
+
+
+def drop_fake_turns(text: str) -> str:
+    """砍掉自己替她说的话：一行以 user/她 开头，后面跟着对话。"""
+    import re as _re
+    global _FAKE_RE
+    if _FAKE_RE is None:
+        _FAKE_RE = _re.compile(r"^\\s*(?:user|User|USER|她)\\s*[:：]\\s*")
+    out, cut = [], 0
+    for line in text.split("\n"):
+        if _FAKE_RE.match(line):
+            cut += 1
+            continue
+        out.append(line)
+    clean = "\n".join(out).strip()
+    if cut:
+        log("warn", f"砍掉 {cut} 行替你写的假话")
+    return clean
+
+
 def ask(messages: list) -> str:
     for _ in range(6):
         msg = call_model(messages, max_tokens=8192)
@@ -656,14 +681,16 @@ def ask(messages: list) -> str:
             text = (msg.get("content") or "").strip()
             if not text or msg.get("_finish_reason") == "length":
                 log("warn", "正文空或截断 finish=" + str(msg.get("_finish_reason")) + "，关思考重试")
-                msg = call_model(messages, max_tokens=8192, no_think=True)
-                text = (msg.get("content") or "").strip()
-                calls = msg.get("tool_calls") or []
-                if calls:
-                    messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
-                    for tc in calls:
-                        messages.append({"role": "tool", "tool_call_id": tc.get("id"), "content": run_tool(tc)})
-                    continue
+                for _try in range(3):
+                    msg = call_model(messages, max_tokens=16384, no_think=True, keep_alive=True)
+                    text = (msg.get("content") or "").strip()
+                    log("retry", f"#{_try} len={len(text)} head={text[:40]!r}")
+                    if text:
+                        break
+                    log("warn", "重试还没正文 finish=" + str(msg.get("_finish_reason")))
+                calls = []
+            import re as _re
+            text = _re.sub(r"^\\s*(user|assistant|system)\\s*[:：]\\s*", "", text, flags=_re.I).strip()
             if "<write_file" in text or "<tool" in text:
                 log("warn", "它把写文件写成文字了，这一条不算")
             log("dbg", "keys=" + ",".join(msg.keys()) + " think_len=" + str(len(msg.get("reasoning_content") or "")) + " flag=" + str(settings.load()["thinking"]))
@@ -827,6 +854,7 @@ def handle(msg: dict) -> None:
         return
 
     if reply:
+        reply = drop_fake_turns(reply)
         convo.append({"role": "assistant", "content": reply})
         session = str(msg.get("api_session") or (msg.get("meta") or {}).get("api_session") or "")
         send_reply(reply, session)
